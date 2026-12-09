@@ -39,4 +39,4 @@ function CrmApp(){
   </Shell>
 }
 
-export default function App(){return <CrmProvider><CrmApp/></CrmProvider>}
+export default function App({cloud=null}){return <CrmProvider cloud={cloud}><CrmApp/></CrmProvider>}

@@ -7,16 +7,16 @@ import { canSetStage, commercialPricing, createWonSnapshot, getCurrentProposal, 
 
 const CrmContext=createContext(null)
 
-export function CrmProvider({children}){
-  const [state,setState]=useState(loadState)
+export function CrmProvider({children,cloud=null}){
+  const [state,setState]=useState(()=>cloud?structuredClone(cloud.initialState):loadState())
   const [uiPeriod,setUiPeriod]=useState('month')
   const [toast,setToast]=useState(null)
-  useEffect(()=>{try{saveState(state)}catch(e){setToast({id:Date.now(),message:'Não foi possível gravar os dados. Exporte um backup antes de fechar.',type:'danger'})}},[state])
-  useEffect(()=>{const sync=e=>{if(e.key!==STORAGE_KEY||!e.newValue)return;try{const next=JSON.parse(e.newValue);validateState(next,{strict:false});setState(prev=>Number(next.revision||0)>Number(prev.revision||0)?next:prev)}catch{}};window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync)},[])
+  useEffect(()=>{if(cloud){cloud.onChange(state);return}try{saveState(state)}catch(e){setToast({id:Date.now(),message:'Não foi possível gravar os dados. Exporte um backup antes de fechar.',type:'danger'})}},[state])
+  useEffect(()=>{if(cloud)return;const sync=e=>{if(e.key!==STORAGE_KEY||!e.newValue)return;try{const next=JSON.parse(e.newValue);validateState(next,{strict:false});setState(prev=>Number(next.revision||0)>Number(prev.revision||0)?next:prev)}catch{}};window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync)},[])
 
   const notify=(message,type='success')=>{setToast({id:Date.now(),message,type});setTimeout(()=>setToast(null),3200)}
   const mutate=fn=>setState(prev=>{
-    const disk=readCurrentState()
+    const disk=cloud?null:readCurrentState()
     const base=disk&&Number(disk.revision||0)>Number(prev.revision||0)?disk:prev
     const next=structuredClone(base)
     fn(next)
@@ -208,9 +208,10 @@ export function CrmProvider({children}){
   const updateSettings=patch=>mutate(next=>{next.settings={...next.settings,...patch}})
   const addService=data=>mutate(next=>next.settings.services.push({id:uid('svc'),...data}))
   const removeService=id=>mutate(next=>{next.settings.services=next.settings.services.filter(s=>s.id!==id)})
-  const resetDemo=()=>{if(!window.confirm('Substituir os dados atuais por uma base vazia? Um backup será preservado.'))return;backupBeforeImport(state);setState({...blankState(),revision:Math.max(Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Base vazia criada.','warning')}
-  const restoreBackup=()=>{const raw=localStorage.getItem(PRE_IMPORT_BACKUP_KEY);if(!raw){notify('Não existe backup anterior.','warning');return}const restored=JSON.parse(raw);validateState(restored);if(!window.confirm('Restaurar a cópia anterior?'))return;backupBeforeImport(state);setState({...restored,recovery:null,revision:Math.max(Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Backup restaurado.')}
+  const resetDemo=()=>{if(cloud){notify('Reinicialização em nuvem bloqueada nesta etapa.','warning');return}if(!window.confirm('Substituir os dados atuais por uma base vazia? Um backup será preservado.'))return;backupBeforeImport(state);setState({...blankState(),revision:Math.max(Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Base vazia criada.','warning')}
+  const restoreBackup=()=>{if(cloud){notify('Restauração em nuvem bloqueada nesta etapa.','warning');return}const raw=localStorage.getItem(PRE_IMPORT_BACKUP_KEY);if(!raw){notify('Não existe backup anterior.','warning');return}const restored=JSON.parse(raw);validateState(restored);if(!window.confirm('Restaurar a cópia anterior?'))return;backupBeforeImport(state);setState({...restored,recovery:null,revision:Math.max(Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Backup restaurado.')}
   const importBackup=text=>{
+    if(cloud)throw new Error('Importação em nuvem ainda não habilitada')
     const raw=JSON.parse(text)
     let normalized=null
     if(raw.schemaVersion===SCHEMA_VERSION)normalized=raw
@@ -222,7 +223,7 @@ export function CrmProvider({children}){
     setState({...normalized,recovery:null,revision:Math.max(Number(normalized.revision||0),Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Backup validado e importado. Uma cópia de segurança do estado anterior foi preservada.');return true
   }
 
-  const api=useMemo(()=>({state,setState,uiPeriod,setUiPeriod,notify,findContact,createOpportunity,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,reactivate,recordContact,addActivity,updateActivity,completeActivity,deleteActivity,updateSettings,addService,removeService,resetDemo,restoreBackup,importBackup}),[state,uiPeriod])
+  const api=useMemo(()=>({cloudMode:Boolean(cloud),state,setState,uiPeriod,setUiPeriod,notify,findContact,createOpportunity,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,reactivate,recordContact,addActivity,updateActivity,completeActivity,deleteActivity,updateSettings,addService,removeService,resetDemo,restoreBackup,importBackup}),[state,uiPeriod])
   return <CrmContext.Provider value={api}>{children}{toast&&<div className={`toast ${toast.type}`}>{toast.message}</div>}</CrmContext.Provider>
 }
 export const useCrm=()=>useContext(CrmContext)
