@@ -133,3 +133,14 @@ export const proposalCode=(opportunityId,date=todayStr())=>`LG-${date.replaceAll
 export const activityGroup=a=>a.done?'completed':isActivityOverdue(a)?'overdue':a.date===todayStr()?'today':'upcoming';
 export const validMoney=value=>value!==null&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0;
 export const pendingCommercialActivities=state=>state.activities.filter(a=>!a.done&&state.opportunities.some(o=>o.id===a.opportunityId&&activeOpportunity(o)));
+
+// A perda permanece no histórico mesmo depois de reativar.
+export function historicalLosses(state,period='month'){
+ const rows=[]
+ for(const o of state.opportunities){
+  const events=(o.history||[]).filter(h=>h.type==='lost'&&h.at)
+  for(const h of events)if(periodMatches(h.at,period))rows.push({opportunityId:o.id,date:h.at,reason:h.reason||h.label?.split(' · ')[1]||'Não informado'})
+  if(!events.length&&o.lostAt&&periodMatches(o.lostAt,period))rows.push({opportunityId:o.id,date:o.lostAt,reason:o.lostReason||'Não informado'})
+ }
+ return rows
+}

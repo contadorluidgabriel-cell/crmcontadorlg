@@ -46,7 +46,7 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
       <div className="drawer-body">
         <div className="commercial-band">
           <div><span className="eyebrow">Etapa atual</span><b>{opp.stage}</b><small>{stageAge(opp)} dias nesta etapa</small></div>
-          <div><span className="eyebrow">Prioridade</span><b>{score.score}/100</b><small>{opp.temp==='hot'?'Lead quente':opp.temp==='warm'?'Lead morno':'Lead frio'}</small></div>
+          <div><span className="eyebrow">Prioridade</span><b>{score.score}/100</b><small>{opp.temp==='hot'?'Lead quente':opp.temp==='warm'?'Lead morno':opp.temp==='cold'?'Lead frio':'Não classificado'}</small></div>
           <div><span className="eyebrow">Potencial</span><b>{money(totals.oneOff)}</b><small>{totals.mrr?`${money(totals.mrr)}/mês de MRR`:'Sem MRR'}</small></div>
         </div>
         <div className={`next-action prominent ${!next?'missing-action':''}`}><span>Próxima ação</span><b>{next?`${next.type} · ${dateBR(next.date)}${next.time?` às ${next.time}`:''}`:'Nenhuma atividade agendada'}</b>{next?.note&&<small>{next.note}</small>}{!next&&<button className="link-btn compact" onClick={()=>openActivity(opp.id)}>Agendar próximo passo</button>}</div>
