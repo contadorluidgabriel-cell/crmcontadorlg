@@ -96,3 +96,7 @@ O GitHub Actions executa os testes de domínio, a compilação e o Playwright em
 ## V2.5.0 — Meu Dia Comercial
 
 Central operacional com pendências acionáveis, retornos de hoje e atrasados, propostas a enviar ou vencer, negociações sem retorno, reativações previstas e produção diária. As oportunidades com compromisso futuro não aparecem como pendência imediata, salvo proposta cuja validade termina antes do retorno agendado. Atividades concluídas automaticamente por encerramento da venda não contam como trabalho manual. Metas mensais e filtros de período ficam em Relatórios. Mantém schema 5 e armazenamento anterior. Novos testes de domínio e navegador cobrem classificação e execução pela agenda.
+
+## V2.5.1 — Atendimento simplificado
+
+Registro direto pela agenda, opções rápidas de retorno (hoje, amanhã, 3 ou 7 dias, data livre ou nenhum novo retorno), ajuste explícito de follow-up existente, prevenção de duplicidade por oportunidade/tipo/data, resultado opcional da conclusão e histórico persistente. Primeiro contato move Novo lead para Contato. Nenhum envio automático, IA ou migração de dados. Mantém schema 5.

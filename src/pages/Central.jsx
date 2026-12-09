@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import MetricCard from '../components/MetricCard.jsx'
 import CompleteActivityModal from '../components/CompleteActivityModal.jsx'
+import ContactModal from '../components/ContactModal.jsx'
 import { useCrm } from '../context/CrmContext.jsx'
 import { getContact,getCompany,serviceNames,opportunityValueText } from '../lib/domain.js'
 import { dailyCommercial,GROUPS } from '../lib/daily.js'
@@ -11,6 +12,7 @@ export default function Central({openOpportunity,openActivity}){
  const [clock,setClock]=useState(()=>new Date())
  const [selected,setSelected]=useState(null)
  const [completing,setCompleting]=useState(null)
+ const [contacting,setContacting]=useState(null)
  useEffect(()=>{const update=()=>setClock(new Date());const id=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(id);window.removeEventListener('focus',update)}},[])
  const daily=dailyCommercial(state,clock),{groups,completed,pending,totalPending,production,day}=daily
  const group=selected||GROUPS.find(([k])=>groups[k].length)?.[0]||GROUPS[0][0]
@@ -36,7 +38,7 @@ export default function Central({openOpportunity,openActivity}){
         <p className="muted">{activity?`${activity.type} · ${dateBR(activity.date)} ${activity.time||''} · ${activity.priority||'Média'}`:group==='reactivation'?`Retorno previsto em ${dateBR(opp.reactivationAt)}`:proposal?`Proposta V${proposal.version} · ${proposal.status}${proposal.validity?' · Validade '+dateBR(proposal.validity):''}`:opportunityValueText(opp)}</p>
         {activity?.note&&<p>{activity.note}</p>}
         <div className="actions">
-          {activity?<><button className="btn small success" onClick={()=>setCompleting(activity)}>Concluir + próximo</button><button className="btn small" onClick={()=>openActivity(opp.id,activity)}>Reagendar</button></>:group==='reactivation'?<button className="btn small primary" onClick={()=>{if(reactivate(opp.id)){notify('Oportunidade reativada.');openOpportunity(opp.id)}}}>Reativar</button>:<><button className="btn small primary" onClick={()=>openOpportunity(opp.id,['draft','waiting','expiring'].includes(group)?'proposal':'summary')}>{group==='draft'?'Preparar proposta':group==='waiting'||group==='expiring'?'Abrir proposta':'Atender lead'}</button><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button></>}
+          {activity?<><button className="btn small success" onClick={()=>setCompleting(activity)}>Concluir + próximo</button><button className="btn small" onClick={()=>openActivity(opp.id,activity)}>Reagendar</button></>:group==='reactivation'?<button className="btn small primary" onClick={()=>{if(reactivate(opp.id)){notify('Oportunidade reativada.');openOpportunity(opp.id)}}}>Reativar</button>:<><button className="btn small primary" onClick={()=>['draft','waiting','expiring'].includes(group)?openOpportunity(opp.id,'proposal'):setContacting(opp.id)}>{group==='draft'?'Preparar proposta':group==='waiting'||group==='expiring'?'Abrir proposta':'Registrar contato'}</button><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button>{!['draft','waiting','expiring'].includes(group)&&<button className="btn small" onClick={()=>openOpportunity(opp.id)}>Abrir oportunidade</button>}</>}
           {(activity||group==='reactivation')&&<button className="btn small" onClick={()=>openOpportunity(opp.id)}>Abrir oportunidade</button>}
         </div>
       </article>)}
@@ -49,6 +51,7 @@ export default function Central({openOpportunity,openActivity}){
     <MetricCard label="Vendas fechadas" value={production.wins} hint={money(production.oneOff)+' avulso contratado'}/>
     <MetricCard label="Novo MRR" value={money(production.mrr)} hint="Mensalidade contratada inicialmente"/>
   </div></section>
+  {contacting&&<ContactModal key={contacting} opportunityId={contacting} onClose={()=>setContacting(null)}/>}
   <CompleteActivityModal activity={completing} onClose={()=>setCompleting(null)}/>
  </div>
 }
