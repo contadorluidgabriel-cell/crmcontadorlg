@@ -10,7 +10,7 @@ export default function OpportunitySummary({opp,contact,company,score,changeStag
     <div className="info-grid">
       <Info label="WhatsApp" value={contact?.phone||'—'}/><Info label="E-mail" value={contact?.email||'—'}/><Info label="Empresa" value={company?.name||'—'}/><Info label="CPF/CNPJ" value={company?.doc||'—'}/><Info label="Tipo" value={company?.type||'—'}/><Info label="Origem" value={opp.source||contact?.source||'—'}/><Info label="Última interação" value={dateBR(lastInteractionDate(opp))}/><Info label="Criado em" value={dateBR(opp.createdAt)}/>
     </div>
-    <label className="field"><span>Etapa</span><select value={opp.stage} onChange={e=>changeStage(e.target.value)}>{STAGES.map(s=><option key={s}>{s}</option>)}</select></label>
+    <label className="field"><span>Etapa</span><select aria-label="Etapa" value={opp.stage} onChange={e=>changeStage(e.target.value)}>{STAGES.map(s=><option key={s}>{s}</option>)}</select></label>
     <div className="section-heading"><h3>Serviços desta oportunidade</h3></div>
     <div className="service-list">{opp.items.map((i,idx)=><div className="service-row" key={`${i.serviceId}-${idx}`}><span><b>{i.name}</b><small>{money(i.oneOff)} avulso · {money(i.mrr)}/mês</small></span></div>)}</div>
     {opp.note&&<div className="note-box"><b>Observações</b><p>{opp.note}</p></div>}
