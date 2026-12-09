@@ -96,3 +96,32 @@ assert.equal(loadState().recovery.rawState,'{malformed')
 assert.equal(saveState(loadState()),false)
 assert.equal(disk.get(STORAGE_KEY),'{malformed')
 console.log('CRM V2.4 regression tests: OK')
+
+const {dailyCommercial,localDay}=await import('../src/lib/daily.js')
+const fixed=new Date(2026,11,9,10,0), day='2026-12-09'
+const mk=(id,stage='Novo lead',extra={})=>({id,stage,items:[],proposals:[],history:[],...extra})
+const dailyFixture={opportunities:[
+ mk('over'),mk('today','Contato'),mk('new'),mk('draft','Proposta',{proposals:[{version:1,status:'Rascunho'}]}),
+ mk('expire','Proposta',{proposals:[{version:1,status:'Enviada',validity:'2026-12-11',sentAt:day}]}),
+ mk('wait','Negociação',{proposals:[{version:1,status:'Enviada',validity:'2026-12-20',sentAt:day}]}),
+ mk('none','Contato'),mk('future','Contato'),mk('react','Perdido',{reactivationAt:day}),
+ mk('lost','Perdido'),mk('won','Ganho',{wonAt:day,wonSnapshot:{oneOff:500,mrr:200},history:[{type:'contact',at:fixed.toISOString()}]}),
+ mk('later','Adiado',{reactivationAt:'2026-12-10'}),
+ mk('contacted','Novo lead',{history:[{type:'contact',at:fixed.toISOString()}]})
+ ],activities:[
+ {id:'a1',opportunityId:'over',date:day,time:'09:00',done:false},
+ {id:'a2',opportunityId:'today',date:day,time:'11:00',done:false},
+ {id:'a3',opportunityId:'future',date:'2026-12-10',time:'09:00',done:false},
+ {id:'a4',opportunityId:'won',date:day,done:true,completedAt:fixed.toISOString(),completionKind:'automatic'},
+ {id:'a5',opportunityId:'none',date:day,done:true,completedAt:fixed.toISOString(),completionKind:'manual'},
+ {id:'a6',opportunityId:'won',date:day,done:true,completedAt:fixed.toISOString(),note:'Encerrada automaticamente: venda ganha'},
+ {id:'a7',opportunityId:'lost',date:day,done:false}
+ ]}
+const daily=dailyCommercial(dailyFixture,fixed)
+assert.equal(localDay(fixed.toISOString()),day)
+assert.equal(daily.pending,2)
+assert.equal(daily.completed,1)
+assert.equal(daily.totalPending,9)
+assert.deepEqual(Object.fromEntries(Object.entries(daily.groups).map(([k,v])=>[k,v.map(x=>x.opp.id)])),{overdue:['over'],today:['today'],new:['new'],draft:['draft'],expiring:['expire'],waiting:['wait'],unscheduled:['none','contacted'],reactivation:['react']})
+assert.deepEqual(daily.production,{interactions:2,proposals:2,wins:1,oneOff:500,mrr:200})
+console.log('CRM V2.5 daily commercial tests: OK')

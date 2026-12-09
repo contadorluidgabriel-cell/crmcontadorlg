@@ -1,21 +1,54 @@
-import React from 'react'
+import React,{useEffect,useState} from 'react'
 import MetricCard from '../components/MetricCard.jsx'
+import CompleteActivityModal from '../components/CompleteActivityModal.jsx'
 import { useCrm } from '../context/CrmContext.jsx'
-import { activeOpportunity, getCurrentProposal, pendingCommercialActivities, getContact, isActivityOverdue, lastInteractionDate, nextActivity, opportunityValueText, periodLabel, pipelineSummary, reportData, scoreLead, serviceNames } from '../lib/domain.js'
-import { dateBR, daysSince, money, todayStr } from '../lib/utils.js'
+import { getContact,getCompany,serviceNames,opportunityValueText } from '../lib/domain.js'
+import { dailyCommercial,GROUPS } from '../lib/daily.js'
+import { dateBR,money } from '../lib/utils.js'
 
 export default function Central({openOpportunity,openActivity}){
- const {state,uiPeriod}=useCrm(),summary=pipelineSummary(state),report=reportData(state,uiPeriod)
- const stale=state.opportunities.filter(o=>activeOpportunity(o)&&daysSince(lastInteractionDate(o))>=state.settings.staleDays)
- const priorities=state.opportunities.filter(activeOpportunity).map(o=>{const a=nextActivity(state,o.id);return{o,score:scoreLead(state,o),stale:daysSince(lastInteractionDate(o)),overdue:a&&isActivityOverdue(a)}}).sort((a,b)=>(b.score+(b.overdue?15:0)+(b.stale>=state.settings.staleDays?10:0))-(a.score+(a.overdue?15:0)+(a.stale>=state.settings.staleDays?10:0))).slice(0,6)
- const period=periodLabel(uiPeriod)
- const pending=pendingCommercialActivities(state),active=summary.active,agenda=[['Follow-ups atrasados',pending.filter(isActivityOverdue).length],['Retornos de hoje',pending.filter(a=>a.date===todayStr()&&!isActivityOverdue(a)).length],['Propostas aguardando resposta',active.filter(o=>['Enviada','Negociação'].includes(getCurrentProposal(o)?.status)).length],['Sem próximo passo',active.filter(o=>!nextActivity(state,o.id)).length],['Reativação agendada vencida',state.opportunities.filter(o=>['Adiado','Perdido'].includes(o.stage)&&o.reactivationAt&&o.reactivationAt<=todayStr()).length]]
- return <>
-  <div className="metrics-grid"><MetricCard label="Oportunidades ativas" value={summary.count} hint="Visão atual · adiados ficam fora"/><MetricCard label="Pipeline avulso" value={money(summary.oneOff)} hint="Potencial atual"/><MetricCard label="Pipeline MRR" value={money(summary.mrr)} hint="Mensalidade potencial atual"/><MetricCard label="Leads parados" value={stale.length} hint={`≥ ${state.settings.staleDays} dias sem interação`} tone={stale.length?'attention':''}/></div>
-  <section className="panel spaced"><header className="panel-head"><h2>Minha agenda comercial</h2></header><div className="panel-body list-stack">{agenda.map(([label,count])=><div className="between" key={label}><span>{label}</span><b>{count}</b></div>)}</div></section>
-  <div className="central-grid"><section className="panel"><header className="panel-head"><h2>Faça isso agora</h2><span className="pill danger">{priorities.length} prioridades</span></header><div className="panel-body list-stack">{priorities.map((x,i)=>{const c=getContact(state,x.o),a=nextActivity(state,x.o.id);return <article className="priority-card" key={x.o.id}><span className="rank">{i+1}</span><div className="grow"><div className="between"><div><b>{c?.name}</b><p>{serviceNames(x.o)} · {x.o.stage}</p></div><span className="score">Score {x.score}/100</span></div><p className="value-line">{opportunityValueText(x.o)}</p><div className="next-action"><span>Próxima ação</span><b>{a?`${a.type} · ${dateBR(a.date)}${a.time?` às ${a.time}`:''}`:x.stale>=state.settings.staleDays?`Retomar contato — ${x.stale} dias parado`:'Agendar próximo passo'}</b></div><div className="actions"><button className="btn small primary" onClick={()=>openOpportunity(x.o.id)}>Abrir</button><button className="btn small" onClick={()=>openActivity(x.o.id)}>Agendar</button></div></div></article>})}{!priorities.length&&<div className="empty">Nenhuma prioridade pendente.</div>}</div></section>
-  <section className="panel"><header className="panel-head"><h2>{uiPeriod==='month'?'Metas do mês':`Resultados · ${period}`}</h2></header><div className="panel-body">{uiPeriod==='month'?<><Goal label="Novos clientes" current={report.won.length} target={state.settings.goals.clients}/><Goal label="Novo MRR" current={report.revenue.mrr} target={state.settings.goals.mrr} moneyMode/><Goal label="Receita avulsa" current={report.revenue.oneOff} target={state.settings.goals.oneOff} moneyMode/></>:<div className="revenue-stack"><div><span>Leads recebidos</span><b>{report.created.length}</b></div><div><span>Vendas fechadas</span><b>{report.won.length}</b></div><div><span>Novo MRR</span><b>{money(report.revenue.mrr)}</b></div></div>}<div className="notice success"><b>{report.conversion.toFixed(1)}% das decisões viraram venda</b><br/>{report.won.length} ganhos em {report.won.length+report.lost.length} decisões fechadas em {period.toLowerCase()}.</div></div></section></div>
-  <div className="two-grid"><section className="panel"><header className="panel-head"><h2>Leads esquecidos</h2><span className="pill warning">{stale.length}</span></header><div className="panel-body list-stack">{stale.slice(0,6).map(o=><button className="list-row button-row" key={o.id} onClick={()=>openOpportunity(o.id)}><span className="status-dot warning"/><span><b>{getContact(state,o)?.name}</b><small>{serviceNames(o)} · {daysSince(lastInteractionDate(o))} dias sem interação</small></span></button>)}{!stale.length&&<div className="empty">Nenhum lead esquecido.</div>}</div></section><section className="panel"><header className="panel-head"><h2>Financeiro · {period}</h2></header><div className="panel-body revenue-stack"><div><span>Avulso fechado</span><b>{money(report.revenue.oneOff)}</b></div><div><span>Novo MRR</span><b>{money(report.revenue.mrr)}</b></div><div><span>Adiadas</span><b>{summary.deferredCount} oportunidades</b><small>{money(summary.deferred.oneOff)} · {money(summary.deferred.mrr)}/mês fora do pipeline ativo</small></div></div></section></div>
- </>
+ const {state,reactivate,notify}=useCrm()
+ const [clock,setClock]=useState(()=>new Date())
+ const [selected,setSelected]=useState(null)
+ const [completing,setCompleting]=useState(null)
+ useEffect(()=>{const update=()=>setClock(new Date());const id=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(id);window.removeEventListener('focus',update)}},[])
+ const daily=dailyCommercial(state,clock),{groups,completed,pending,totalPending,production,day}=daily
+ const group=selected||GROUPS.find(([k])=>groups[k].length)?.[0]||GROUPS[0][0]
+ const [,label,description]=GROUPS.find(([k])=>k===group)
+ const entries=groups[group]
+ const total=completed+pending,pct=total?Math.round(completed/total*100):0
+ return <div className="daily-commercial">
+  <section className="panel daily-progress" aria-label="Atividades do dia">
+    <div className="panel-body">
+      <div className="between"><div><span className="eyebrow">{dateBR(day)}</span><h2>Seu dia comercial</h2></div><span className={`pill ${totalPending?'warning':'success'}`}>{totalPending?totalPending+' ações pendentes':'Sem pendências na agenda'}</span></div>
+      <div className="daily-progress-info"><div><strong data-testid="daily-completed">{completed}</strong><span>atividades concluídas hoje</span></div><div><strong data-testid="daily-pending">{pending}</strong><span>atividades pendentes até hoje</span></div></div>
+      {total>0&&<div role="progressbar" aria-label="Progresso das atividades" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="progress"><span style={{width:pct+'%'}}/></div>}
+      <small>O progresso considera atividades registradas, não metas de vendas. Encerramentos automáticos não contam como produção.</small>
+    </div>
+  </section>
+  <div className="daily-workspace">
+    <section className="panel"><header className="panel-head"><div><h2>Minha agenda comercial</h2><small>Selecione uma pendência para agir</small></div></header><div className="panel-body daily-queue">
+      {GROUPS.map(([key,title])=><button type="button" className={'daily-queue-button'+(group===key?' selected':'')} key={key} onClick={()=>setSelected(key)} aria-pressed={group===key} aria-label={title+', '+groups[key].length+' pendências'}><span>{title}</span><b className={`pill ${groups[key].length?(key==='overdue'?'danger':'warning'):'neutral'}`}>{groups[key].length}</b></button>)}
+    </div></section>
+    <section className="panel" aria-label="Pendências selecionadas"><header className="panel-head"><div><h2>{label}</h2><small>{description}</small></div><span className="pill neutral">{entries.length}</span></header><div className="panel-body list-stack">
+      {entries.map(({id,opp,activity,proposal})=><article className="daily-item" key={id}>
+        <div className="between"><div className="grow"><b>{getContact(state,opp)?.name||'Contato'}</b><p>{getCompany(state,opp)?.name||'Sem empresa'} · {serviceNames(opp)}</p></div><span className="pill neutral">{opp.stage}</span></div>
+        <p className="muted">{activity?`${activity.type} · ${dateBR(activity.date)} ${activity.time||''} · ${activity.priority||'Média'}`:group==='reactivation'?`Retorno previsto em ${dateBR(opp.reactivationAt)}`:proposal?`Proposta V${proposal.version} · ${proposal.status}${proposal.validity?' · Validade '+dateBR(proposal.validity):''}`:opportunityValueText(opp)}</p>
+        {activity?.note&&<p>{activity.note}</p>}
+        <div className="actions">
+          {activity?<><button className="btn small success" onClick={()=>setCompleting(activity)}>Concluir + próximo</button><button className="btn small" onClick={()=>openActivity(opp.id,activity)}>Reagendar</button></>:group==='reactivation'?<button className="btn small primary" onClick={()=>{if(reactivate(opp.id)){notify('Oportunidade reativada.');openOpportunity(opp.id)}}}>Reativar</button>:<><button className="btn small primary" onClick={()=>openOpportunity(opp.id,['draft','waiting','expiring'].includes(group)?'proposal':'summary')}>{group==='draft'?'Preparar proposta':group==='waiting'||group==='expiring'?'Abrir proposta':'Atender lead'}</button><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button></>}
+          {(activity||group==='reactivation')&&<button className="btn small" onClick={()=>openOpportunity(opp.id)}>Abrir oportunidade</button>}
+        </div>
+      </article>)}
+      {!entries.length&&<div className="empty">{totalPending?'Nenhuma pendência nesta categoria.':'Você não tem ações pendentes na agenda. Novos leads e retornos agendados aparecerão aqui.'}</div>}
+    </div></section>
+  </div>
+  <section className="daily-production"><div className="section-heading"><h3>Produção comercial de hoje</h3><p>Registros efetuados no CRM neste dia.</p></div><div className="metrics-grid">
+    <MetricCard label="Interações registradas" value={production.interactions} hint="Contatos e atividades concluídas"/>
+    <MetricCard label="Propostas enviadas" value={production.proposals} hint="Versões marcadas como enviadas"/>
+    <MetricCard label="Vendas fechadas" value={production.wins} hint={money(production.oneOff)+' avulso contratado'}/>
+    <MetricCard label="Novo MRR" value={money(production.mrr)} hint="Mensalidade contratada inicialmente"/>
+  </div></section>
+  <CompleteActivityModal activity={completing} onClose={()=>setCompleting(null)}/>
+ </div>
 }
-function Goal({label,current,target,moneyMode}){const pct=Math.min(100,target?current/target*100:0);return <div className="goal"><div className="between"><span>{label}</span><b>{moneyMode?money(current):current} / {moneyMode?money(target):target}</b></div><div className="progress"><span style={{width:`${pct}%`}}/></div></div>}

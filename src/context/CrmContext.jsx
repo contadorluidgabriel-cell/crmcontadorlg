@@ -115,7 +115,7 @@ export function CrmProvider({children}){
       if(shouldVersion||!current)o.proposals.push(record);else o.proposals[o.proposals.findIndex(p=>p.id===current.id)]=record
       o.items=structuredClone(record.items);o.primaryServiceId=o.primaryServiceId||record.items[0]?.serviceId||'';o.updatedAt=todayStr()
       if(record.status==='Aceita'){
-        for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
+        for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.completionKind='automatic';a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
         const old=o.stage;o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.wonSnapshot=createWonSnapshot(o,record)
         event(o,'won','Venda fechada pela proposta aceita',{fromStage:old,toStage:'Ganho',proposalVersion:record.version})
       }else{
@@ -135,7 +135,7 @@ export function CrmProvider({children}){
       const old=o.stage,p=getCurrentProposal(o)
       if(p){p.status='Aceita';p.acceptedAt=todayStr()}
       o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.updatedAt=todayStr();o.wonSnapshot=createWonSnapshot(o,p)
-      for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
+      for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.completionKind='automatic';a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
       event(o,'won','Venda fechada',{fromStage:old,toStage:'Ganho',proposalVersion:p?.version||0})
     })
     return true
@@ -148,7 +148,7 @@ export function CrmProvider({children}){
       const o=next.opportunities.find(x=>x.id===id);if(!o||terminalOpportunity(o))return
       const old=o.stage;o.stage='Perdido';o.wonAt='';o.wonSnapshot=null;o.lostAt=todayStr();o.lostReason=reason;o.lostNote=note;o.reactivationAt=reactivationAt;o.stageEnteredAt=todayStr();o.updatedAt=todayStr()
       const p=getCurrentProposal(o);if(p&&p.status!=='Aceita')p.status='Recusada'
-      event(o,'lost',`Oportunidade perdida · ${reason}`,{fromStage:old,toStage:'Perdido',reason,note});for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.note=[a.note,'Encerrada automaticamente: oportunidade perdida'].filter(Boolean).join(' · ')}
+      event(o,'lost',`Oportunidade perdida · ${reason}`,{fromStage:old,toStage:'Perdido',reason,note});for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.completionKind='automatic';a.note=[a.note,'Encerrada automaticamente: oportunidade perdida'].filter(Boolean).join(' · ')}
     })
     return true
   }
@@ -184,7 +184,7 @@ export function CrmProvider({children}){
   const updateActivity=(id,data)=>mutate(next=>{const a=next.activities.find(x=>x.id===id);if(a)Object.assign(a,data)})
   const completeActivity=(id,nextDate='',nextType='Follow-up')=>mutate(next=>{
     const a=next.activities.find(x=>x.id===id);if(!a||a.done)return
-    a.done=true;a.completedAt=nowIso()
+    a.done=true;a.completedAt=nowIso();a.completionKind='manual'
     const o=next.opportunities.find(x=>x.id===a.opportunityId)
     if(o){o.updatedAt=todayStr();event(o,'contact',`Atividade concluída: ${a.type}`)}
     if(nextDate)next.activities.push({id:uid('act'),opportunityId:a.opportunityId,type:nextType,date:nextDate,time:a.time||'09:00',priority:a.priority||'Média',note:`Próximo passo após ${a.type}`,done:false,createdAt:nowIso(),completedAt:''})
