@@ -31,3 +31,6 @@
 .contact-opportunity{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;border-top:1px solid #e4e9f1;padding:10px 0;overflow-wrap:anywhere}
 .commercial-details{margin:14px 0;padding:12px;border:1px solid #e4e9f1;border-radius:10px}.commercial-details summary{font-weight:600;cursor:pointer}.proposal-forecast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.proposal-forecast>div{display:grid;gap:5px}.proposal-forecast span,.commercial-details small{font-size:12px;color:#667085}
 @media(max-width:780px){.contact-card .between{flex-wrap:wrap}.contact-opportunity{grid-template-columns:1fr auto}.contact-opportunity button{grid-column:1/-1}.proposal-forecast{grid-template-columns:1fr}.toolbar{flex-wrap:wrap}}
+
+/* Product identity, separate from the office brand. */
+.brand-copy.mcd-brand strong{font-size:15px;letter-spacing:-.35px}.mcd-brand strong em{font-style:normal;color:#91b2ff}.brand-row:has(.mcd-brand){gap:8px}
