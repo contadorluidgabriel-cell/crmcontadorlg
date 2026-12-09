@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Record dependency lock for review
+        run: node -e "const fs=require('fs');const s=fs.readFileSync('package-lock.json','utf8');for(let i=0;i<s.length;i+=3000)console.log('LOCK_PART_'+i+' '+JSON.stringify(s.slice(i,i+3000)))"
+
       - name: Domain smoke tests
         run: npm test
 
@@ -38,6 +41,16 @@ jobs:
 
       - name: End-to-end browser tests
         run: npm run test:e2e
+
+      - name: Build authentication preview
+        env:
+          VITE_CRM_AUTH_PREVIEW: "true"
+          VITE_SUPABASE_URL: https://auth-preview.example.test
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_only
+        run: npm run build
+
+      - name: Authentication browser tests
+        run: npm run test:auth
 
       - name: Upload browser test report
         if: always()

@@ -6,9 +6,10 @@ import '@fontsource/inter/700.css'
 import './styles.css'
 import './integrity.css'
 import App from './App.jsx'
+import AuthPreview from './auth/AuthPreview.jsx'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    {import.meta.env.VITE_CRM_AUTH_PREVIEW==='true'?<AuthPreview/>:<App/>}
   </React.StrictMode>,
 )
