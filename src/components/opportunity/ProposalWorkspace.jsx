@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Check, Printer, X } from 'lucide-react'
-import { getCurrentProposal, proposalExpiry, proposalTotals } from '../../lib/domain.js'
+import { commercialPricing, getCurrentProposal, proposalExpiry, proposalTotals } from '../../lib/domain.js'
 import { addDays, dateBR, money, todayStr } from '../../lib/utils.js'
 import { printProposal } from '../../lib/proposalPrint.js'
 
@@ -12,8 +12,8 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
   useEffect(()=>setDraft(current?structuredClone(current):freshProposal(opp)),[opp.id,opp.proposals.length,current?.version])
   const maxDiscount=Number(state.settings?.commercialRules?.maxDiscountPercent||40)
-  const locked=['Ganho','Perdido'].includes(opp.stage)
-  const totals=useMemo(()=>proposalTotals(draft),[draft])
+  const locked=['Ganho','Perdido','Adiado'].includes(opp.stage)
+  const totals=useMemo(()=>proposalTotals(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)}),[draft,locked,maxDiscount])
   const expiry=proposalExpiry(current)
 
   const addService=id=>{
@@ -33,7 +33,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
     <div className="proposal-summary">
       <div><span>Versão atual</span><b>{current?`V${current.version}`:'Nova'}</b><small>{current?.code||'Será gerado ao salvar'}</small></div>
       <div><span>Avulso final</span><b>{money(totals.oneOff)}</b>{totals.oneOffDiscount>0&&<small>Base {money(totals.baseOneOff)} · desconto {money(totals.oneOffDiscount)}</small>}</div>
-      <div><span>MRR final</span><b>{money(totals.mrr)}</b>{totals.mrrDiscount>0&&<small>Base {money(totals.baseMrr)} · desconto {money(totals.mrrDiscount)}/mês</small>}</div>
+      <div><span>MRR final</span><b>{money(totals.mrr)}</b>{totals.mrrDiscount>0&&<small>Base {money(totals.baseMrr)} · desconto {money(totals.mrrDiscount)}/mês</small>}{totals.pricing.mrrDiscountType==='temporary'&&totals.mrrDiscount>0&&<small>Após {totals.pricing.mrrDiscountMonths} meses: {money(totals.mrrAfterPromotion)}/mês</small>}</div>
       <div><span>Validade</span><b className={expiry<0?'text-danger':''}>{current?dateBR(current.validity):dateBR(draft.validity)}</b>{current&&<small>{expiry<0?`Vencida há ${Math.abs(expiry)} dias`:expiry===0?'Vence hoje':`${expiry} dias restantes`}</small>}</div>
     </div>
 
@@ -63,6 +63,6 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
 
     <div className="actions proposal-actions">{!locked&&<><button className="btn primary" onClick={()=>onSave(draft,false)}>Salvar proposta</button>{current&&<button className="btn" onClick={()=>onSave(draft,true)}>Criar nova versão</button>}</>}<button className="btn" onClick={print}><Printer/>PDF / imprimir</button>{!locked&&<><button className="btn" onClick={onWhatsApp}>WhatsApp</button><button className="btn success" onClick={onWon}><Check/>Marcar como ganho</button></>}</div>
 
-    {opp.proposals.length>0&&<><div className="section-heading"><h3>Histórico de versões</h3><p>Versões enviadas não desaparecem quando a negociação muda.</p></div><div className="version-list">{[...opp.proposals].sort((a,b)=>b.version-a.version).map(v=>{const t=proposalTotals(v);return <div className="version-row" key={v.id}><span><b>V{v.version} · {v.status}</b><small>{v.code||'Sem código'} · criada em {dateBR(v.createdAt)} · {v.items.map(i=>i.name).join(' + ')}</small></span><span>{money(t.oneOff)}<small>{money(t.mrr)}/mês</small></span></div>})}</div></>}
+    {opp.proposals.length>0&&<><div className="section-heading"><h3>Histórico de versões</h3><p>Versões enviadas não desaparecem quando a negociação muda.</p></div><div className="version-list">{[...opp.proposals].sort((a,b)=>b.version-a.version).map(v=>{const t=proposalTotals(v);return <div className="version-row" key={v.id}><span><b>V{v.version} · {v.status}</b><small>{v.code||'Sem código'} · criada em {dateBR(v.createdAt)} · {v.items.map(i=>i.name).join(' + ')}</small></span><span>{money(t.oneOff)}<small>{money(t.mrr)}/mês</small></span><button className="btn small" onClick={()=>{if(!printProposal(state,opp,v))notify('Libere pop-ups para imprimir.','warning')}}>PDF V{v.version}</button></div>})}</div></>}
   </div>
 }

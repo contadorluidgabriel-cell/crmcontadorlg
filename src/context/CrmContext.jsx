@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { backupBeforeImport, loadState, migrateLegacy, migrateV4ToV5, readCurrentState, saveState, SCHEMA_VERSION, STORAGE_KEY, validateState } from '../lib/storage.js'
+import { backupBeforeImport, blankState, loadState, migrateLegacy, migrateV4ToV5, readCurrentState, saveState, SCHEMA_VERSION, STORAGE_KEY, PRE_IMPORT_BACKUP_KEY, validateState } from '../lib/storage.js'
 import { createSeed } from '../data/seed.js'
 import { addDays, clamp, normDoc, normEmail, normPhone, nowIso, todayStr, uid } from '../lib/utils.js'
-import { canSetStage, createWonSnapshot, getCurrentProposal, terminalOpportunity } from '../lib/domain.js'
+import { canSetStage, commercialPricing, createWonSnapshot, getCurrentProposal, proposalCode, terminalOpportunity, validMoney } from '../lib/domain.js'
 
 const CrmContext=createContext(null)
 
@@ -10,7 +10,8 @@ export function CrmProvider({children}){
   const [state,setState]=useState(loadState)
   const [uiPeriod,setUiPeriod]=useState('month')
   const [toast,setToast]=useState(null)
-  useEffect(()=>saveState(state),[state])
+  useEffect(()=>{try{saveState(state)}catch(e){setToast({id:Date.now(),message:'Não foi possível gravar os dados. Exporte um backup antes de fechar.',type:'danger'})}},[state])
+  useEffect(()=>{const sync=e=>{if(e.key!==STORAGE_KEY||!e.newValue)return;try{const next=JSON.parse(e.newValue);validateState(next,{strict:false});setState(prev=>Number(next.revision||0)>Number(prev.revision||0)?next:prev)}catch{}};window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync)},[])
 
   const notify=(message,type='success')=>{setToast({id:Date.now(),message,type});setTimeout(()=>setToast(null),3200)}
   const mutate=fn=>setState(prev=>{
@@ -33,7 +34,8 @@ export function CrmProvider({children}){
   })
 
   const createOpportunity=form=>{
-    let createdId=''
+    if((form.items||[]).some(i=>!validMoney(i.oneOff)||!validMoney(i.mrr))){notify('Informe valores válidos e não negativos.','warning');return ''}
+    const createdId=uid('op')
     mutate(next=>{
       let contact=next.contacts.find(c=>c.id===form.contactId)
       if(!contact&&!form.forceNewContact){
@@ -51,9 +53,9 @@ export function CrmProvider({children}){
       if(!company){company={id:uid('co'),name:form.company||'',doc:form.doc||'',type:form.type||'Não informado',city:form.city||''};next.companies.unshift(company)}
       const rawItems=(form.items||[]).length?form.items:[{serviceId:form.serviceId,name:form.serviceName,oneOff:Number(form.oneOff||0),mrr:Number(form.mrr||0)}]
       const items=rawItems.map(i=>({...i,tableOneOff:Number(i.tableOneOff??i.oneOff??0),tableMrr:Number(i.tableMrr??i.mrr??0),oneOff:Number(i.oneOff||0),mrr:Number(i.mrr||0)}))
-      const opp={id:uid('op'),contactId:contact.id,companyId:company.id,stage:'Novo lead',temp:form.temp||'unclassified',source:form.source||contact.source||'Outro',primaryServiceId:form.primaryServiceId||items[0]?.serviceId||'',items,createdAt:todayStr(),updatedAt:todayStr(),stageEnteredAt:todayStr(),wonAt:'',wonSnapshot:null,lostAt:'',lostReason:'',lostNote:'',reactivationAt:'',diagnosis:{},proposals:[],history:[],note:form.note||''}
+      const opp={id:createdId,contactId:contact.id,companyId:company.id,stage:'Novo lead',temp:form.temp||'unclassified',source:form.source||contact.source||'Outro',primaryServiceId:form.primaryServiceId||items[0]?.serviceId||'',items,createdAt:todayStr(),updatedAt:todayStr(),stageEnteredAt:todayStr(),wonAt:'',wonSnapshot:null,lostAt:'',lostReason:'',lostNote:'',reactivationAt:'',diagnosis:{},proposals:[],history:[],note:form.note||''}
       event(opp,'created','Oportunidade criada')
-      next.opportunities.unshift(opp);createdId=opp.id
+      next.opportunities.unshift(opp)
     })
     notify('Oportunidade criada.')
     return createdId
@@ -94,20 +96,14 @@ export function CrmProvider({children}){
   const saveProposal=(id,draft,forceVersion=false)=>{
     const currentOpp=state.opportunities.find(x=>x.id===id)
     if(!currentOpp||terminalOpportunity(currentOpp)){notify('Oportunidade encerrada. A proposta histórica foi bloqueada para preservar os valores fechados.','warning');return false}
+    if(!draft.items?.length||draft.items.some(i=>!validMoney(i.oneOff)||!validMoney(i.mrr))){notify('Informe pelo menos um serviço com valores válidos.','warning');return false}
     mutate(next=>{
       const o=next.opportunities.find(x=>x.id===id);if(!o||terminalOpportunity(o))return
       const current=getCurrentProposal(o),shouldVersion=forceVersion||(current&&current.status!=='Rascunho')
       const version=shouldVersion||!current?(current?.version||0)+1:current.version
-      const code=current?.code||`LG-${todayStr().replaceAll('-','')}-${String(o.proposals.length+1).padStart(2,'0')}`
+      const code=current?.code||proposalCode(o.id)
       const maxDiscount=Number(next.settings?.commercialRules?.maxDiscountPercent||40)
-      const pricing={
-        oneOffDiscountType:draft.pricing?.oneOffDiscountType==='percent'?'percent':'amount',
-        oneOffDiscountValue:Math.max(0,Number(draft.pricing?.oneOffDiscountValue||0)),
-        mrrDiscountPercent:clamp(Number(draft.pricing?.mrrDiscountPercent||0),0,maxDiscount),
-        mrrDiscountType:draft.pricing?.mrrDiscountType==='temporary'?'temporary':'permanent',
-        mrrDiscountMonths:Math.max(0,Number(draft.pricing?.mrrDiscountMonths||0)),
-      }
-      if(pricing.oneOffDiscountType==='percent')pricing.oneOffDiscountValue=clamp(pricing.oneOffDiscountValue,0,maxDiscount)
+      const pricing=commercialPricing(draft,maxDiscount)
       const record={
         id:shouldVersion||!current?uid('pr'):current.id,version,code,status:draft.status||'Rascunho',
         items:structuredClone((draft.items||o.items).map(i=>({...i,tableOneOff:Number(i.tableOneOff??i.oneOff??0),tableMrr:Number(i.tableMrr??i.mrr??0),oneOff:Number(i.oneOff||0),mrr:Number(i.mrr||0)}))),
@@ -119,6 +115,7 @@ export function CrmProvider({children}){
       if(shouldVersion||!current)o.proposals.push(record);else o.proposals[o.proposals.findIndex(p=>p.id===current.id)]=record
       o.items=structuredClone(record.items);o.primaryServiceId=o.primaryServiceId||record.items[0]?.serviceId||'';o.updatedAt=todayStr()
       if(record.status==='Aceita'){
+        for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
         const old=o.stage;o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.wonSnapshot=createWonSnapshot(o,record)
         event(o,'won','Venda fechada pela proposta aceita',{fromStage:old,toStage:'Ganho',proposalVersion:record.version})
       }else{
@@ -138,6 +135,7 @@ export function CrmProvider({children}){
       const old=o.stage,p=getCurrentProposal(o)
       if(p){p.status='Aceita';p.acceptedAt=todayStr()}
       o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.updatedAt=todayStr();o.wonSnapshot=createWonSnapshot(o,p)
+      for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
       event(o,'won','Venda fechada',{fromStage:old,toStage:'Ganho',proposalVersion:p?.version||0})
     })
     return true
@@ -150,7 +148,7 @@ export function CrmProvider({children}){
       const o=next.opportunities.find(x=>x.id===id);if(!o||terminalOpportunity(o))return
       const old=o.stage;o.stage='Perdido';o.wonAt='';o.wonSnapshot=null;o.lostAt=todayStr();o.lostReason=reason;o.lostNote=note;o.reactivationAt=reactivationAt;o.stageEnteredAt=todayStr();o.updatedAt=todayStr()
       const p=getCurrentProposal(o);if(p&&p.status!=='Aceita')p.status='Recusada'
-      event(o,'lost',`Oportunidade perdida · ${reason}`,{fromStage:old,toStage:'Perdido'})
+      event(o,'lost',`Oportunidade perdida · ${reason}`,{fromStage:old,toStage:'Perdido',reason,note});for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.note=[a.note,'Encerrada automaticamente: oportunidade perdida'].filter(Boolean).join(' · ')}
     })
     return true
   }
@@ -185,7 +183,7 @@ export function CrmProvider({children}){
   const addActivity=data=>mutate(next=>next.activities.push({id:uid('act'),done:false,createdAt:nowIso(),completedAt:'',...data}))
   const updateActivity=(id,data)=>mutate(next=>{const a=next.activities.find(x=>x.id===id);if(a)Object.assign(a,data)})
   const completeActivity=(id,nextDate='',nextType='Follow-up')=>mutate(next=>{
-    const a=next.activities.find(x=>x.id===id);if(!a)return
+    const a=next.activities.find(x=>x.id===id);if(!a||a.done)return
     a.done=true;a.completedAt=nowIso()
     const o=next.opportunities.find(x=>x.id===a.opportunityId)
     if(o){o.updatedAt=todayStr();event(o,'contact',`Atividade concluída: ${a.type}`)}
@@ -196,7 +194,8 @@ export function CrmProvider({children}){
   const updateSettings=patch=>mutate(next=>{next.settings={...next.settings,...patch}})
   const addService=data=>mutate(next=>next.settings.services.push({id:uid('svc'),...data}))
   const removeService=id=>mutate(next=>{next.settings.services=next.settings.services.filter(s=>s.id!==id)})
-  const resetDemo=()=>{localStorage.removeItem(STORAGE_KEY);setState(createSeed());notify('Dados de demonstração restaurados.','warning')}
+  const resetDemo=()=>{if(!window.confirm('Substituir os dados atuais por uma base vazia? Um backup será preservado.'))return;backupBeforeImport(state);setState({...blankState(),revision:Math.max(Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Base vazia criada.','warning')}
+  const restoreBackup=()=>{const raw=localStorage.getItem(PRE_IMPORT_BACKUP_KEY);if(!raw){notify('Não existe backup anterior.','warning');return}const restored=JSON.parse(raw);validateState(restored);if(!window.confirm('Restaurar a cópia anterior?'))return;backupBeforeImport(state);setState({...restored,recovery:null,revision:Math.max(Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Backup restaurado.')}
   const importBackup=text=>{
     const raw=JSON.parse(text)
     let normalized=null
@@ -206,10 +205,10 @@ export function CrmProvider({children}){
     if(!normalized)throw new Error('Formato inválido ou schema não suportado')
     validateState(normalized)
     backupBeforeImport(state)
-    setState(normalized);notify('Backup validado e importado. Uma cópia de segurança do estado anterior foi preservada.');return true
+    setState({...normalized,recovery:null,revision:Math.max(Number(normalized.revision||0),Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Backup validado e importado. Uma cópia de segurança do estado anterior foi preservada.');return true
   }
 
-  const api=useMemo(()=>({state,setState,uiPeriod,setUiPeriod,notify,findContact,createOpportunity,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,reactivate,recordContact,addActivity,updateActivity,completeActivity,deleteActivity,updateSettings,addService,removeService,resetDemo,importBackup}),[state,uiPeriod])
+  const api=useMemo(()=>({state,setState,uiPeriod,setUiPeriod,notify,findContact,createOpportunity,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,reactivate,recordContact,addActivity,updateActivity,completeActivity,deleteActivity,updateSettings,addService,removeService,resetDemo,restoreBackup,importBackup}),[state,uiPeriod])
   return <CrmContext.Provider value={api}>{children}{toast&&<div className={`toast ${toast.type}`}>{toast.message}</div>}</CrmContext.Provider>
 }
 export const useCrm=()=>useContext(CrmContext)

@@ -4,7 +4,7 @@ export const nowIso = () => new Date().toISOString()
 export const money = value => Number(value || 0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 export const dateBR = date => date ? new Date(`${date.slice(0,10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
 export const dateTimeBR = iso => iso ? new Date(iso).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}) : '—'
-export const addDays = (date,n) => { const d=new Date(`${date||todayStr()}T12:00:00`); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10) }
+export const addDays = (date,n) => { const d=new Date(`${date||todayStr()}T12:00:00`); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
 export const daysSince = date => { if(!date) return 999; const a=new Date(`${todayStr()}T12:00:00`), b=new Date(`${date.slice(0,10)}T12:00:00`); return Math.max(0,Math.floor((a-b)/86400000)) }
 export const normPhone = value => String(value||'').replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'')
 export const normDoc = value => String(value||'').replace(/\D/g,'')
@@ -14,9 +14,12 @@ export const periodMatches = (date,period) => {
   if(period==='all') return true
   if(!date) return false
   const day=date.slice(0,10), diff=daysSince(day)
+  if(day>todayStr() || !Number.isFinite(diff)) return false
   if(period==='today') return day===todayStr()
-  if(period==='7') return diff>=0 && diff<=7
-  if(period==='30') return diff>=0 && diff<=30
+  if(period==='7') return diff>=0 && diff<7
+  if(period==='30') return diff>=0 && diff<30
   if(period==='month') return day.slice(0,7)===todayStr().slice(0,7)
   return true
 }
+
+export const nonnegative=value=>Number.isFinite(Number(value))?Math.max(0,Number(value)):0

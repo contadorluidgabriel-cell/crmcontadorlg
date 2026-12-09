@@ -1,4 +1,4 @@
-import { clamp, daysSince, money, periodMatches, todayStr } from './utils.js'
+import { clamp, daysSince, money, nonnegative, periodMatches, todayStr } from './utils.js'
 import { ACTIVE_STAGES, TERMINAL_STAGES } from '../data/catalog.js'
 
 export const getContact=(state,opp)=>state.contacts.find(c=>c.id===opp.contactId)
@@ -6,26 +6,27 @@ export const getCompany=(state,opp)=>state.companies.find(c=>c.id===opp.companyI
 export const getCurrentProposal=opp=>[...(opp.proposals||[])].sort((a,b)=>b.version-a.version)[0]||null
 export const getAcceptedProposal=opp=>[...(opp.proposals||[])].filter(p=>p.status==='Aceita'||p.acceptedAt).sort((a,b)=>b.version-a.version)[0]||null
 
-const pct=(value,max=100)=>clamp(Number(value||0),0,max)
+const pct=(value,max=100)=>clamp(nonnegative(value),0,max)
 export const normalizePricing=p=>({
   oneOffDiscountType:p?.pricing?.oneOffDiscountType==='percent'?'percent':'amount',
-  oneOffDiscountValue:Math.max(0,Number(p?.pricing?.oneOffDiscountValue ?? (typeof p?.discount==='number'?p.discount:0) ?? 0)),
+  oneOffDiscountValue:nonnegative(p?.pricing?.oneOffDiscountValue ?? (typeof p?.discount==='number'?p.discount:0)),
   mrrDiscountPercent:pct(p?.pricing?.mrrDiscountPercent,100),
   mrrDiscountType:p?.pricing?.mrrDiscountType==='temporary'?'temporary':'permanent',
-  mrrDiscountMonths:Math.max(0,Number(p?.pricing?.mrrDiscountMonths||0)),
+  mrrDiscountMonths:Math.floor(nonnegative(p?.pricing?.mrrDiscountMonths)),
 })
 export const proposalTotals=p=>{
   const items=p?.items||[]
-  const tableOneOff=items.reduce((s,i)=>s+Number(i.tableOneOff ?? i.oneOff ?? 0),0)
-  const tableMrr=items.reduce((s,i)=>s+Number(i.tableMrr ?? i.mrr ?? 0),0)
-  const baseOneOff=items.reduce((s,i)=>s+Number(i.oneOff||0),0)
-  const baseMrr=items.reduce((s,i)=>s+Number(i.mrr||0),0)
+  const tableOneOff=items.reduce((s,i)=>s+nonnegative(i.tableOneOff ?? i.oneOff),0)
+  const tableMrr=items.reduce((s,i)=>s+nonnegative(i.tableMrr ?? i.mrr),0)
+  const baseOneOff=items.reduce((s,i)=>s+nonnegative(i.oneOff),0)
+  const baseMrr=items.reduce((s,i)=>s+nonnegative(i.mrr),0)
   const pricing=normalizePricing(p)
   const oneOffDiscount=pricing.oneOffDiscountType==='percent'?baseOneOff*pct(pricing.oneOffDiscountValue)/100:Math.min(baseOneOff,pricing.oneOffDiscountValue)
   const mrrDiscount=baseMrr*pct(pricing.mrrDiscountPercent)/100
   return {
     tableOneOff,tableMrr,baseOneOff,baseMrr,
     oneOffDiscount,mrrDiscount,
+    mrrAfterPromotion:pricing.mrrDiscountType==='temporary'&&pricing.mrrDiscountMonths>0?baseMrr:Math.max(0,baseMrr-mrrDiscount),
     oneOff:Math.max(0,baseOneOff-oneOffDiscount),
     mrr:Math.max(0,baseMrr-mrrDiscount),
     pricing,
@@ -123,3 +124,12 @@ export function pipelineSummary(state){
   return{active,count:active.length,...sum(active),deferredCount:deferred.length,deferred:sum(deferred)}
 }
 export const opportunityValueText=o=>{const t=opportunityTotals(o);return `${money(t.oneOff)}${t.mrr?` + ${money(t.mrr)}/mês`:''}`}
+
+export function commercialPricing(proposal,max=40){
+ const p=normalizePricing(proposal), limit=pct(max), base=proposalTotals(proposal).baseOneOff;
+ return {...p,oneOffDiscountValue:p.oneOffDiscountType==='percent'?pct(p.oneOffDiscountValue,limit):Math.min(p.oneOffDiscountValue,Math.floor(base*limit+1e-8)/100),mrrDiscountPercent:pct(p.mrrDiscountPercent,limit),mrrDiscountMonths:p.mrrDiscountType==='temporary'?Math.max(1,p.mrrDiscountMonths):0};
+}
+export const proposalCode=(opportunityId,date=todayStr())=>`LG-${date.replaceAll('-','')}-${String(opportunityId).replace(/^op_/,'').toUpperCase()}`;
+export const activityGroup=a=>a.done?'completed':isActivityOverdue(a)?'overdue':a.date===todayStr()?'today':'upcoming';
+export const validMoney=value=>value!==null&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0;
+export const pendingCommercialActivities=state=>state.activities.filter(a=>!a.done&&state.opportunities.some(o=>o.id===a.opportunityId&&activeOpportunity(o)));

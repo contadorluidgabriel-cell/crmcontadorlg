@@ -1,6 +1,6 @@
-import { DEFAULT_MESSAGES, DEFAULT_SERVICES, LEGACY_DEFAULT_SERVICE_IDS } from '../data/catalog.js'
+import { DEFAULT_MESSAGES, DEFAULT_SERVICES, LEGACY_DEFAULT_SERVICE_IDS, STAGES } from '../data/catalog.js'
 import { createSeed } from '../data/seed.js'
-import { createWonSnapshot, getAcceptedProposal, getCurrentProposal } from './domain.js'
+import { createWonSnapshot, getAcceptedProposal, getCurrentProposal, validMoney } from './domain.js'
 import { nowIso, todayStr, uid } from './utils.js'
 
 export const STORAGE_KEY='crm_luid_gabriel_v22'
@@ -114,22 +114,33 @@ export function migrateLegacy(raw){
   return {schemaVersion:SCHEMA_VERSION,revision:1,settings:{owner:raw.settings?.owner||'Luid Gabriel',business:raw.settings?.business||'Contador Luid Gabriel',staleDays:Number(raw.settings?.staleDays||5),goals:{clients:8,mrr:3000,oneOff:6000,...raw.settings?.goals},services:mergeCurrentCatalog(services),messages:{...DEFAULT_MESSAGES,...raw.settings?.messages},commercialRules:{maxDiscountPercent:40,acquisitionMode:'aggressive'}},contacts,companies,opportunities,activities,createdAt:nowIso(),updatedAt:nowIso(),migratedFrom:'v2.1'}
 }
 
-export function validateState(raw){
+export function validateState(raw,{strict=true}={}){
   if(!raw||raw.schemaVersion!==SCHEMA_VERSION)throw new Error('Schema incompatível')
   for(const key of ['contacts','companies','opportunities','activities'])if(!Array.isArray(raw[key]))throw new Error(`Campo inválido: ${key}`)
   const unique=(list,label)=>{const ids=list.map(x=>x?.id).filter(Boolean);if(ids.length!==list.length||new Set(ids).size!==ids.length)throw new Error(`IDs inválidos ou duplicados em ${label}`)}
   unique(raw.contacts,'contacts');unique(raw.companies,'companies');unique(raw.opportunities,'opportunities');unique(raw.activities,'activities')
+  if(!raw.settings || !Array.isArray(raw.settings.services) || !raw.settings.goals || !raw.settings.messages)throw new Error('Configurações ausentes ou inválidas')
+  if(strict){
+    unique(raw.settings.services,'services')
+    for(const key of ['clients','mrr','oneOff'])if(!validMoney(raw.settings.goals[key]))throw new Error('Meta inválida: '+key)
+    if(!Number.isInteger(Number(raw.settings.staleDays))||Number(raw.settings.staleDays)<1)throw new Error('Prazo de inatividade inválido')
+  }
   const contactIds=new Set(raw.contacts.map(x=>x.id)),companyIds=new Set(raw.companies.map(x=>x.id)),oppIds=new Set(raw.opportunities.map(x=>x.id))
   for(const o of raw.opportunities){
     if(!contactIds.has(o.contactId))throw new Error(`Oportunidade ${o.id} sem contato válido`)
     if(!companyIds.has(o.companyId))throw new Error(`Oportunidade ${o.id} sem empresa válida`)
     if(!Array.isArray(o.items)||!Array.isArray(o.proposals)||!Array.isArray(o.history))throw new Error(`Oportunidade ${o.id} incompleta`)
+    if(!STAGES.includes(o.stage))throw new Error('Etapa inválida: '+o.stage)
+    unique(o.proposals,'propostas de '+o.id)
+    const versions=new Set()
+    for(const p of o.proposals){if(!Array.isArray(p.items)||!Number.isInteger(p.version)||p.version<1||versions.has(p.version)||!['Rascunho','Enviada','Negociação','Aceita','Recusada'].includes(p.status))throw new Error('Proposta inválida: '+p.id);versions.add(p.version)}
+    if(strict)for(const i of [...o.items,...o.proposals.flatMap(p=>p.items)])if(!i||!validMoney(i.oneOff)||!validMoney(i.mrr))throw new Error('Valor inválido na oportunidade '+o.id)
   }
   for(const a of raw.activities)if(!oppIds.has(a.opportunityId))throw new Error(`Atividade ${a.id} sem oportunidade válida`)
   return true
 }
 
-function blankState(recovery=null){
+export function blankState(recovery=null){
   return {schemaVersion:SCHEMA_VERSION,revision:0,recovery,settings:{owner:'Luid Gabriel',business:'Contador Luid Gabriel',staleDays:5,goals:{clients:8,mrr:3000,oneOff:6000},services:DEFAULT_SERVICES,messages:DEFAULT_MESSAGES,commercialRules:{maxDiscountPercent:40,acquisitionMode:'aggressive'}},contacts:[],companies:[],opportunities:[],activities:[],createdAt:nowIso(),updatedAt:nowIso()}
 }
 
@@ -142,7 +153,7 @@ export function loadState(){
     const currentText=localStorage.getItem(STORAGE_KEY)
     if(currentText){
       const current=JSON.parse(currentText)
-      if(current?.schemaVersion===SCHEMA_VERSION){validateState(current);return current}
+      if(current?.schemaVersion===SCHEMA_VERSION){validateState(current,{strict:false});return current}
       const migrated=migrateV4ToV5(current)
       if(migrated){validateState(migrated);localStorage.setItem(STORAGE_KEY,JSON.stringify(migrated));return migrated}
       return blankState({blocked:true,reason:'schema_unknown',schemaVersion:current?.schemaVersion??null,rawState:current})
@@ -156,14 +167,18 @@ export function loadState(){
     }
   }catch(e){
     console.warn('Falha ao carregar CRM',e)
-    return blankState({blocked:true,reason:'parse_error',message:String(e?.message||e)})
+    let rawState=null;try{rawState=localStorage.getItem(STORAGE_KEY)||localStorage.getItem(LEGACY_KEY)}catch{}
+    return blankState({blocked:true,reason:'parse_error',message:String(e?.message||e),rawState})
   }
-  return createSeed()
+  return blankState()
 }
 
 export function saveState(state){
-  if(state?.recovery?.blocked)return
+  if(state?.recovery?.blocked)return false
+  const disk=readCurrentState()
+  if(disk&&Number(disk.revision||0)>Number(state.revision||0))return false
   localStorage.setItem(STORAGE_KEY,JSON.stringify({...state,schemaVersion:SCHEMA_VERSION,updatedAt:nowIso()}))
+  return true
 }
 
 export function backupBeforeImport(state){

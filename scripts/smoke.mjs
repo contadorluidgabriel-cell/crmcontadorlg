@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { createSeed } from '../src/data/seed.js'
-import { activeOpportunity, canSetStage, cohortData, createWonSnapshot, funnelData, opportunityTotals, pipelineSummary, proposalTotals, reportData, serviceNames } from '../src/lib/domain.js'
-import { migrateLegacy, migrateV4ToV5, SCHEMA_VERSION, validateState } from '../src/lib/storage.js'
-import { todayStr } from '../src/lib/utils.js'
+import { activityGroup, commercialPricing, proposalCode, activeOpportunity, canSetStage, cohortData, createWonSnapshot, funnelData, opportunityTotals, pipelineSummary, proposalTotals, reportData, serviceNames } from '../src/lib/domain.js'
+import { migrateLegacy, migrateV4ToV5, SCHEMA_VERSION, validateState, blankState, loadState, saveState, STORAGE_KEY } from '../src/lib/storage.js'
+import { todayStr, addDays, periodMatches } from '../src/lib/utils.js'
 
 const state=createSeed()
 assert.equal(state.schemaVersion,SCHEMA_VERSION)
@@ -63,3 +63,36 @@ assert.ok(migratedV4.settings.services.some(s=>s.id==='MEI_ABERTURA'))
 assert.ok(migratedV4.settings.services.some(s=>s.id==='SN_ABERTURA'))
 
 console.log('CRM V2.3.1 integrity smoke tests: OK')
+
+const cap={items:[{oneOff:500,mrr:500}],pricing:{oneOffDiscountType:'amount',oneOffDiscountValue:450,mrrDiscountPercent:90,mrrDiscountType:'temporary',mrrDiscountMonths:0}}
+const limited=commercialPricing(cap)
+assert.equal(limited.oneOffDiscountValue,200)
+assert.equal(limited.mrrDiscountPercent,40)
+assert.equal(limited.mrrDiscountMonths,1)
+assert.equal(proposalTotals({...cap,pricing:limited}).oneOff,300)
+assert.equal(proposalTotals({...cap,pricing:limited}).mrrAfterPromotion,500)
+assert.equal(proposalTotals({items:[{oneOff:-100,mrr:200}]}).oneOffDiscount,0)
+assert.equal(proposalTotals({items:[{oneOff:'x',mrr:200}]}).oneOff,0)
+assert.equal(periodMatches(addDays(todayStr(),2),'7'),false)
+assert.equal(periodMatches(addDays(todayStr(),-6),'7'),true)
+assert.equal(periodMatches(addDays(todayStr(),-7),'7'),false)
+assert.notEqual(proposalCode('op_a'),proposalCode('op_b'))
+assert.equal(activityGroup({date:addDays(todayStr(),-1),done:false}),'overdue')
+assert.equal(activityGroup({date:todayStr(),time:'00:00',done:true}),'completed')
+assert.equal(activityGroup({date:addDays(todayStr(),1),done:false}),'upcoming')
+for(const mutate of [s=>delete s.settings,s=>s.opportunities[0].proposals=[{id:'bad',version:1}],s=>s.opportunities[0].stage='ABC',s=>s.opportunities[0].items[0].oneOff=-10,s=>s.opportunities.push({...s.opportunities[0]})]){
+ const invalid=createSeed();mutate(invalid);assert.throws(()=>validateState(invalid))
+}
+validateState(blankState())
+const disk=new Map()
+globalThis.localStorage={getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,String(v)),removeItem:k=>disk.delete(k)}
+assert.equal(loadState().opportunities.length,0)
+assert.equal(saveState({...blankState(),revision:2}),true)
+assert.equal(saveState({...blankState(),revision:1}),false)
+assert.equal(loadState().revision,2)
+disk.set(STORAGE_KEY,'{malformed')
+assert.equal(loadState().recovery.blocked,true)
+assert.equal(loadState().recovery.rawState,'{malformed')
+assert.equal(saveState(loadState()),false)
+assert.equal(disk.get(STORAGE_KEY),'{malformed')
+console.log('CRM V2.4 regression tests: OK')
