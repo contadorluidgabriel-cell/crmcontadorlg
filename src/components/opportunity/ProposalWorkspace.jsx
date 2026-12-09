@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Check, Printer, X } from 'lucide-react'
 import { commercialPricing, getCurrentProposal, proposalExpiry, proposalTotals } from '../../lib/domain.js'
 import { addDays, dateBR, money, todayStr } from '../../lib/utils.js'
+import { proposalFinancialView } from '../../lib/commercialView.js'
 import { printProposal } from '../../lib/proposalPrint.js'
 
 const defaultPricing=()=>({oneOffDiscountType:'amount',oneOffDiscountValue:0,mrrDiscountPercent:0,mrrDiscountType:'permanent',mrrDiscountMonths:0})
@@ -15,6 +16,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const locked=['Ganho','Perdido','Adiado'].includes(opp.stage)
   const totals=useMemo(()=>proposalTotals(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)}),[draft,locked,maxDiscount])
   const expiry=proposalExpiry(current)
+  const forecast=proposalFinancialView(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)})
 
   const addService=id=>{
     const service=state.settings.services.find(x=>x.id===id)
@@ -37,6 +39,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
       <div><span>Validade</span><b className={expiry<0?'text-danger':''}>{current?dateBR(current.validity):dateBR(draft.validity)}</b>{current&&<small>{expiry<0?`Vencida há ${Math.abs(expiry)} dias`:expiry===0?'Vence hoje':`${expiry} dias restantes`}</small>}</div>
     </div>
 
+    <details className="commercial-details"><summary>Impacto financeiro da negociação · 12 meses</summary><div className="proposal-forecast"><div><span>Valor-base estimado</span><b>{money(forecast.base)}</b></div><div><span>Valor negociado estimado</span><b>{money(forecast.negotiated)}</b></div><div><span>Descontos concedidos</span><b>{money(forecast.discount)}</b></div></div><small>Simulação com 12 mensalidades e o avulso. Não representa recebimentos realizados ou lucro.</small></details>
     <fieldset disabled={locked} className="proposal-fieldset">
       <div className="section-heading"><h3>Escopo comercial</h3><p>Estes campos alimentam a proposta que será enviada ao cliente.</p></div>
       <label className="field"><span>O que está incluído</span><textarea value={draft.scope||''} onChange={e=>setDraft(v=>({...v,scope:e.target.value}))} placeholder={'Ex.:\n• Análise das pendências\n• Regularização cadastral\n• Entrega e orientação final'}/></label>

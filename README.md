@@ -100,3 +100,7 @@ Central operacional com pendências acionáveis, retornos de hoje e atrasados, p
 ## V2.5.1 — Atendimento simplificado
 
 Registro direto pela agenda, opções rápidas de retorno (hoje, amanhã, 3 ou 7 dias, data livre ou nenhum novo retorno), ajuste explícito de follow-up existente, prevenção de duplicidade por oportunidade/tipo/data, resultado opcional da conclusão e histórico persistente. Primeiro contato move Novo lead para Contato. Nenhum envio automático, IA ou migração de dados. Mantém schema 5.
+
+## V2.6.0 — Fluxo comercial
+
+Pipeline simplificado com opção detalhada, sem migração de etapas. Contatos expansíveis e reutilização explícita de empresas. Busca tolerante a acentos e pontuação; filtros de propostas e atividades, separação de reativações sem data, simulação de 12 meses e histórico de perdas após reativação. Não altera o schema 5. Banco de dados e autenticação ainda não fazem parte desta versão.

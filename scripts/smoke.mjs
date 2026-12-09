@@ -148,3 +148,23 @@ assert.equal(scheduleReturn(returnState,{opportunityId:'return',date:'2026-12-08
 assert.equal(scheduleReturn(returnState,{opportunityId:'return',date:'2026-12-13',type:'Ligação'},day).type,'Ligação')
 assert.equal(returnState.activities.length,3)
 console.log('CRM V2.5.1 follow-up tests: OK')
+
+const {SIMPLE_COLUMNS,matchesOpportunity,proposalBucket,proposalFinancialView,reactivationBucket}=await import('../src/lib/commercialView.js')
+const {historicalLosses}=await import('../src/lib/domain.js')
+assert.deepEqual(SIMPLE_COLUMNS.flatMap(c=>c.stages),['Novo lead','Contato','Qualificação','Diagnóstico','Proposta','Negociação','Follow-up','Ganho'])
+const vs={contacts:[{id:'c',name:'João',phone:'(91) 99999-0000'}],companies:[{id:'e',name:'Comércio',doc:'12.345.678/0001-99'}],opportunities:[]}
+const vo={id:'o',contactId:'c',companyId:'e',stage:'Proposta',items:[{name:'Regularização'}]}
+assert.equal(matchesOpportunity(vs,vo,'joao'),true)
+assert.equal(matchesOpportunity(vs,vo,'12345678000199'),true)
+assert.equal(matchesOpportunity(vs,vo,'regularizacao'),true)
+assert.equal(matchesOpportunity(vs,vo,'inexistente'),false)
+assert.equal(proposalBucket(vo,{status:'Rascunho'},-1),'draft')
+assert.equal(proposalBucket(vo,{status:'Enviada'},-1),'expired')
+assert.equal(proposalBucket({...vo,stage:'Adiado'},{status:'Enviada'},1),'deferred')
+assert.equal(proposalBucket({...vo,stage:'Ganho'},{status:'Enviada'},1),'closed')
+assert.deepEqual(proposalFinancialView({items:[{oneOff:500,mrr:350}],pricing:{mrrDiscountPercent:20,mrrDiscountType:'temporary',mrrDiscountMonths:3}}),{base:4700,negotiated:4490,discount:210})
+assert.equal(reactivationBucket({stage:'Perdido'},day),'unscheduled')
+assert.equal(reactivationBucket({stage:'Adiado',reactivationAt:day},day),'due')
+assert.equal(reactivationBucket({stage:'Adiado',reactivationAt:'2026-12-10'},day),'scheduled')
+assert.equal(historicalLosses({opportunities:[{id:'x',stage:'Contato',history:[{type:'lost',at:day,reason:'Preço'}]},{id:'y',stage:'Perdido',lostAt:day,lostReason:'Preço',history:[{type:'lost',at:day,reason:'Preço'}]}]},'all').length,2)
+console.log('CRM V2.6 commercial workflow tests: OK')
