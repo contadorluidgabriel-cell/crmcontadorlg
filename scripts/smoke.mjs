@@ -181,3 +181,16 @@ await assert.rejects(()=>saveCloud(syncStub,'w',3,syncState),e=>e.code==='forbid
 syncStub.functions.invoke=async()=>({data:null,error:{context:{status:503}}})
 await assert.rejects(()=>saveCloud(syncStub,'w',3,syncState),e=>e.code==='unavailable')
 console.log('CRM V2.7.3 sync client tests: OK')
+
+const {inspectBackup,countRecords,equivalentState,findLocalBackup,draftPrefix,readDrafts}=await import('../src/lib/migration.js')
+const migratable={...blankState(),revision:12,contacts:[{id:'c',name:'Fictício'}]}
+assert.equal(countRecords(inspectBackup(migratable)).contacts,1)
+assert.equal(equivalentState(migratable,{...migratable,revision:1,updatedAt:'2026-12-09'}),true)
+assert.throws(()=>inspectBackup({...migratable,recovery:{blocked:true}}))
+assert.throws(()=>inspectBackup({...migratable,companies:[{id:'a',doc:'12345678000199'},{id:'b',doc:'12.345.678/0001-99'}]}),/CNPJ duplicado/)
+assert.equal(findLocalBackup({getItem:()=>null}),null)
+const dk=draftPrefix('u','w')+'key'
+const ds={length:1,key:()=>dk,getItem:()=>JSON.stringify({state:migratable,savedAt:'2026-12-09',expectedRevision:1})}
+assert.equal(readDrafts(ds,draftPrefix('u','w')).length,1)
+assert.equal(readDrafts(ds,draftPrefix('another','w')).length,0)
+console.log('CRM V2.7 migration and recovery tests: OK')

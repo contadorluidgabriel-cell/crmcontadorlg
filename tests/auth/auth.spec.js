@@ -14,7 +14,8 @@ async function stub(page,{member=true,invalid=false,unavailable=false,userUnavai
   if(path.endsWith('/crm_members'))return route.fulfill({status:(typeof unavailable==='function'?unavailable():unavailable)?503:200,headers,json:(typeof unavailable==='function'?unavailable():unavailable)?{message:'unavailable'}:member?[{workspace_id:'33333333-3333-4333-8333-333333333333',role:'admin',crm_workspaces:{name:'Escritório teste'}}]:[]})
   if(path.endsWith('/crm_workspaces'))return route.fulfill({status:200,headers,json:[{id:'33333333-3333-4333-8333-333333333333',name:'Escritório teste',sync_enabled:Boolean(cloud?.enabled)}]})
   if(path.endsWith('/crm_sync_state'))return route.fulfill({status:200,headers,json:cloud?.state?[{revision:cloud.state.revision,payload:cloud.state,updated_at:'2026-12-09T12:00:00Z'}]:[]})
-  if(path.endsWith('/crm-sync')&&cloud){const input=route.request().postDataJSON();cloud.calls=(cloud.calls||0)+1;if(cloud.outage)return route.fulfill({status:503,headers,json:{status:'error'}});if(input.expectedRevision!==cloud.state.revision)return route.fulfill({status:200,headers,json:{status:'conflict',revision:cloud.state.revision}});cloud.state={...input.state,revision:cloud.state.revision+1};return route.fulfill({status:200,headers,json:{status:'saved',revision:cloud.state.revision,state:cloud.state}})}
+  if(path.endsWith('/crm_revision_backups'))return route.fulfill({status:200,headers,json:url.searchParams.has('revision')?[{payload:cloud.state}]:[{revision:1,saved_at:'2026-12-09T12:00:00Z'}]})
+  if(path.endsWith('/crm-sync')&&cloud){const input=route.request().postDataJSON();cloud.calls=(cloud.calls||0)+1;if(cloud.outage)return route.fulfill({status:503,headers,json:{status:'error'}});if(input.expectedRevision!==(cloud.state?.revision||0))return route.fulfill({status:200,headers,json:{status:'conflict',revision:cloud.state.revision}});cloud.state={...input.state,revision:(cloud.state?.revision||0)+1};return route.fulfill({status:200,headers,json:{status:'saved',revision:cloud.state.revision,state:cloud.state}})}
   return route.fulfill({status:404,headers,json:{}})
  })
 }
@@ -41,13 +42,14 @@ test('servidor de identidade indisponível não concede autorização',async({pa
 
 async function openCloud(page,cloud){
  await stub(page,{cloud});await login(page)
- await page.getByRole('button',{name:'Abrir prévia em nuvem'}).click()
+ await page.getByRole('button',{name:'Abrir CRM em nuvem'}).click()
 }
-async function editGoal(page,value){
+async function editGoal(page,value,{manual=true}={}){
+ if(manual){const control=page.getByRole('checkbox',{name:'Gravação automática'});if(await control.isChecked())await control.uncheck()}
  await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Configurações'}).click()
  await page.getByLabel('Meta de novos clientes',{exact:true}).fill(String(value))
  await page.getByRole('button',{name:'Salvar',exact:true}).click()
- await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Alterações não sincronizadas')
+ if(manual)await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Alterações não sincronizadas')
 }
 test('workspace real desabilitado não inicializa nem carrega o armazenamento local',async({page})=>{
  const cloud={enabled:false,calls:0}
@@ -92,4 +94,52 @@ test('gravação incerta bloqueia reenvio automático e preserva rascunho',async
  await expect(page.getByRole('button',{name:'Gravar na nuvem'})).toBeDisabled()
  await expect(page.getByRole('button',{name:'Exportar rascunho'})).toBeEnabled()
  expect(cloud.state.revision).toBe(1)
+})
+
+test('migração inicial exige exportação e confirmação e preserva a origem',async({page})=>{
+ const original={...blankState(),revision:12,contacts:[{id:'c',name:'Cliente fictício',phone:'',email:''}]}
+ const cloud={enabled:true,state:null,calls:0}
+ await page.addInitScript(state=>localStorage.setItem('crm_luid_gabriel_v22',JSON.stringify(state)),original)
+ await openCloud(page,cloud)
+ await expect(page.getByRole('heading',{name:'Primeiro acesso · Migrar dados'})).toBeVisible()
+ await page.getByRole('button',{name:'Localizar dados neste navegador'}).click()
+ await expect(page.getByRole('button',{name:'Migrar para a nuvem'})).toBeDisabled()
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Baixar backup original'}).click()
+ expect((await dl).suggestedFilename()).toBe('crm-backup-antes-da-migracao.json')
+ await page.getByRole('checkbox',{name:'Confirmei o arquivo baixado e quero inicializar esta base em nuvem.'}).check()
+ await page.getByRole('button',{name:'Migrar para a nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('revisão 1')
+ expect(cloud.state.contacts[0].name).toBe('Cliente fictício')
+ expect(cloud.calls).toBe(1)
+ expect(JSON.parse(await page.evaluate(()=>localStorage.getItem('crm_luid_gabriel_v22')))).toEqual(original)
+})
+test('autosave grava edição e cria revisão sem botão manual',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud)
+ await editGoal(page,17,{manual:false})
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('revisão 2',{timeout:10000})
+ expect(cloud.state.settings.goals.clients).toBe(17)
+ expect(cloud.calls).toBe(1)
+})
+test('rascunho persiste após recarga e só recupera com a mesma revisão',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud);await editGoal(page,18)
+ await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('crm_cloud_draft_v1:')).length)).toBe(1)
+ page.on('dialog',d=>d.accept());await page.reload()
+ await page.getByRole('button',{name:'Abrir CRM em nuvem'}).click()
+ await expect(page.getByText('Rascunhos recuperáveis neste navegador')).toBeVisible()
+ await page.getByRole('checkbox',{name:'Gravação automática'}).uncheck()
+ await page.getByRole('button',{name:'Recuperar',exact:true}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Alterações não sincronizadas')
+ await page.getByRole('button',{name:'Gravar na nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('revisão 2')
+ expect(cloud.state.settings.goals.clients).toBe(18)
+})
+test('administrador pode exportar revisão automática',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud)
+ await page.getByRole('button',{name:'Versões de backup'}).click()
+ await expect(page.getByText('Cópias automáticas no servidor')).toBeVisible()
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Baixar JSON'}).click()
+ expect((await dl).suggestedFilename()).toBe('crm-backup-revisao-1.json')
 })
