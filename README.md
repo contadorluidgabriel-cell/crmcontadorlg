@@ -88,3 +88,7 @@ Mudanças que afetem preços, propostas, etapas, migração ou dados históricos
 ## V2.4.0
 
 Correções de validação de backup, preços, agenda, datas, criação de oportunidade, PDF de versões antigas e confirmação de fechamento. A chave local e o schema 5 foram preservados. Novas instalações iniciam vazias; bases existentes não são apagadas. A sincronização entre abas é defensiva, não transacional.
+
+## Testes de navegador (E2E)
+
+O GitHub Actions executa os testes de domínio, a compilação e o Playwright em Chromium em cada PR e push para main. A suíte usa exclusivamente o servidor local de preview (127.0.0.1:4173), contextos descartáveis e dados fictícios. Não usa o CRM publicado nem dados reais. Para executar localmente: `npm install`, `npx playwright install chromium`, `npm run build`, `npm run test:e2e`. O relatório HTML fica em `playwright-report/` e é anexado ao workflow. A aprovação de CI deve anteceder a publicação de novas versões.
