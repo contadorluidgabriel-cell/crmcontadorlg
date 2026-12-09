@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { backupBeforeImport, blankState, loadState, migrateLegacy, migrateV4ToV5, readCurrentState, saveState, SCHEMA_VERSION, STORAGE_KEY, PRE_IMPORT_BACKUP_KEY, validateState } from '../lib/storage.js'
 import { createSeed } from '../data/seed.js'
 import { addDays, clamp, normDoc, normEmail, normPhone, nowIso, todayStr, uid } from '../lib/utils.js'
+import { scheduleReturn,validReturnDate } from '../lib/followup.js'
 import { canSetStage, commercialPricing, createWonSnapshot, getCurrentProposal, proposalCode, terminalOpportunity, validMoney } from '../lib/domain.js'
 
 const CrmContext=createContext(null)
@@ -174,21 +175,34 @@ export function CrmProvider({children}){
     return true
   }
 
-  const recordContact=(id,label,nextDate='')=>mutate(next=>{
-    const o=next.opportunities.find(x=>x.id===id);if(!o)return
-    o.updatedAt=todayStr();event(o,'contact',label)
-    if(nextDate)next.activities.push({id:uid('act'),opportunityId:id,type:'Follow-up',date:nextDate,time:'09:00',priority:'Média',note:'Retorno após contato',done:false,createdAt:nowIso(),completedAt:''})
-  })
+  const recordContact=(id,label,nextDate='',options={})=>{
+    if(state.recovery?.blocked||!state.opportunities.some(o=>o.id===id)){notify('Não foi possível registrar o contato.','warning');return false}
+    if(nextDate&&!validReturnDate(nextDate)){notify('Informe uma data de retorno válida.','warning');return false}
+    mutate(next=>{
+      const o=next.opportunities.find(x=>x.id===id);if(!o)return
+      o.updatedAt=todayStr();event(o,'contact',String(label||'').trim()||'Contato registrado',options.channel?{channel:options.channel}:{})
+      if(o.stage==='Novo lead'){o.stage='Contato';o.stageEnteredAt=todayStr();event(o,'stage','Etapa alterada: Novo lead → Contato',{fromStage:'Novo lead',toStage:'Contato'})}
+      if(nextDate)scheduleReturn(next,{opportunityId:id,date:nextDate,replaceId:options.replaceId||''})
+    })
+    return true
+  }
 
   const addActivity=data=>mutate(next=>next.activities.push({id:uid('act'),done:false,createdAt:nowIso(),completedAt:'',...data}))
   const updateActivity=(id,data)=>mutate(next=>{const a=next.activities.find(x=>x.id===id);if(a)Object.assign(a,data)})
-  const completeActivity=(id,nextDate='',nextType='Follow-up')=>mutate(next=>{
-    const a=next.activities.find(x=>x.id===id);if(!a||a.done)return
-    a.done=true;a.completedAt=nowIso();a.completionKind='manual'
-    const o=next.opportunities.find(x=>x.id===a.opportunityId)
-    if(o){o.updatedAt=todayStr();event(o,'contact',`Atividade concluída: ${a.type}`)}
-    if(nextDate)next.activities.push({id:uid('act'),opportunityId:a.opportunityId,type:nextType,date:nextDate,time:a.time||'09:00',priority:a.priority||'Média',note:`Próximo passo após ${a.type}`,done:false,createdAt:nowIso(),completedAt:''})
-  })
+  const completeActivity=(id,nextDate='',nextType='Follow-up',result='')=>{
+    if(state.recovery?.blocked||!state.activities.some(a=>a.id===id&&!a.done)){notify('Atividade não está disponível para conclusão.','warning');return false}
+    if(nextDate&&!validReturnDate(nextDate)){notify('Informe uma data de retorno válida.','warning');return false}
+    mutate(next=>{
+      const a=next.activities.find(x=>x.id===id);if(!a||a.done)return
+      const note=String(result||'').trim()
+      a.done=true;a.completedAt=nowIso();a.completionKind='manual'
+      if(note)a.result=note
+      const o=next.opportunities.find(x=>x.id===a.opportunityId)
+      if(o){o.updatedAt=todayStr();event(o,'contact',`Atividade concluída: ${a.type}${note?' — '+note:''}`,{activityId:a.id})}
+      if(nextDate)scheduleReturn(next,{opportunityId:a.opportunityId,date:nextDate,type:nextType,time:a.time||'09:00',priority:a.priority||'Média',note:`Próximo passo após ${a.type}`})
+    })
+    return true
+  }
   const deleteActivity=id=>mutate(next=>{next.activities=next.activities.filter(a=>a.id!==id)})
 
   const updateSettings=patch=>mutate(next=>{next.settings={...next.settings,...patch}})

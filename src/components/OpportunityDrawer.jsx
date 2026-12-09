@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ExternalLink, Plus, X } from 'lucide-react'
 import Modal from './Modal.jsx'
+import ContactModal from './ContactModal.jsx'
 import OpportunitySummary from './opportunity/OpportunitySummary.jsx'
 import OpportunityDiagnosis from './opportunity/OpportunityDiagnosis.jsx'
 import ProposalWorkspace from './opportunity/ProposalWorkspace.jsx'
@@ -11,7 +12,7 @@ import { getCompany, getContact, nextActivity, opportunityTotals, scoreBreakdown
 import { addDays, dateBR, money, normDoc, normPhone, todayStr } from '../lib/utils.js'
 
 export default function OpportunityDrawer({id,initialTab='summary',onClose,openActivity}){
-  const {state,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,recordContact,notify}=useCrm()
+  const {state,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,notify}=useCrm()
   const opp=state.opportunities.find(o=>o.id===id)
   const contact=opp&&getContact(state,opp),company=opp&&getCompany(state,opp)
   const [tab,setTab]=useState(initialTab)
@@ -64,7 +65,7 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
       if(duplicate){notify(`Este CNPJ já está cadastrado em ${duplicate.name||'outra empresa'}. O cadastro não foi duplicado.`,'warning');return false}
       updateContactCompany(opp.id,data);setEditOpen(false);notify('Cadastro atualizado.');return true
     }}/>
-    <ActionModal action={action} setAction={setAction} opp={opp} contact={contact} markWon={markWon} markLost={markLost} defer={defer} recordContact={recordContact} notify={notify}/>
+    <ActionModal action={action} setAction={setAction} opp={opp} contact={contact} markWon={markWon} markLost={markLost} defer={defer} notify={notify}/>
   </>
 }
 
@@ -78,7 +79,7 @@ function EditModal({open,onClose,opp,contact,company,onSave}){
   </Modal>
 }
 
-function ActionModal({action,setAction,opp,contact,markWon,markLost,defer,recordContact,notify}){
+function ActionModal({action,setAction,opp,contact,markWon,markLost,defer,notify}){
   const [reason,setReason]=useState('')
   const [note,setNote]=useState('')
   const [date,setDate]=useState('')
@@ -88,7 +89,6 @@ function ActionModal({action,setAction,opp,contact,markWon,markLost,defer,record
   if(kind==='won')return <Modal open onClose={()=>setAction(null)} title="Confirmar fechamento" footer={<><button className="btn" onClick={()=>setAction(null)}>Cancelar</button><button className="btn success" onClick={()=>{if(markWon(opp.id)){notify('Venda marcada como ganha.');setAction(null)}}}>Marcar como ganho</button></>}><div className="notice success"><b>{contact?.name}</b><br/>{serviceNames(opp)} será registrado como venda fechada. Receita avulsa e MRR usarão a data de hoje.</div></Modal>
   if(kind==='lost')return <Modal open onClose={()=>setAction(null)} title="Marcar como perdida" footer={<><button className="btn" onClick={()=>setAction(null)}>Cancelar</button><button className="btn danger" onClick={()=>{if(!reason)return;if(markLost(opp.id,reason,note,date)){notify('Oportunidade marcada como perdida.');setAction(null)}}}>Confirmar perda</button></>}><label className="field"><span>Motivo</span><select aria-label="Motivo" value={reason} onChange={e=>setReason(e.target.value)}><option value="">Selecione...</option>{['Preço','Não respondeu','Concorrente','Adiou','Sem orçamento','Resolveu sozinho','Sem urgência','Fora do público-alvo','Outro'].map(x=><option key={x}>{x}</option>)}</select></label><label className="field"><span>Observação</span><textarea value={note} onChange={e=>setNote(e.target.value)}/></label><label className="field"><span>Tentar reativar em (opcional)</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label></Modal>
   if(kind==='defer')return <Modal open onClose={()=>setAction(null)} title="Adiar oportunidade" footer={<><button className="btn" onClick={()=>setAction(null)}>Cancelar</button><button className="btn primary" onClick={()=>{if(!date)return;if(defer(opp.id,date,note)){notify('Retorno agendado.');setAction(null)}}}>Adiar</button></>}><label className="field"><span>Retomar em</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="field"><span>Motivo / contexto</span><textarea value={note} onChange={e=>setNote(e.target.value)}/></label></Modal>
-  if(kind==='contact')return <Modal open onClose={()=>setAction(null)} title="Registrar contato" footer={<><button className="btn" onClick={()=>setAction(null)}>Cancelar</button><button className="btn primary" onClick={()=>{if(!note.trim())return;recordContact(opp.id,note,date);notify('Contato registrado.');setAction(null)}}>Registrar</button></>}><label className="field"><span>O que aconteceu?</span><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Cliente respondeu, pediu prazo, enviou documentos..."/></label><label className="field"><span>Próximo follow-up (opcional)</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label></Modal>
-  if(kind==='whatsapp')return <Modal open onClose={()=>setAction(null)} title="Confirmar contato pelo WhatsApp" footer={<><button className="btn" onClick={()=>setAction(null)}>Só abri o WhatsApp</button><button className="btn primary" onClick={()=>{recordContact(opp.id,'Contato realizado pelo WhatsApp',date);notify('Contato pelo WhatsApp registrado.');setAction(null)}}>Mensagem enviada</button></>}><div className="notice"><b>O WhatsApp foi aberto.</b><br/>O CRM só atualizará a última interação se você confirmar o envio.</div><div className="message-preview">{action.text}</div><label className="field"><span>Próximo follow-up</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label></Modal>
+  if(kind==='contact'||kind==='whatsapp')return <ContactModal key={opp.id+'-'+kind} opportunityId={opp.id} onClose={()=>setAction(null)} whatsappText={kind==='whatsapp'?action.text:null}/>
   return null
 }
