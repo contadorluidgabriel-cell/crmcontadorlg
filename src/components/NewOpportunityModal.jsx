@@ -38,7 +38,8 @@ export default function NewOpportunityModal({open,onClose,onCreated,initialConta
     if(!form.name.trim()&&!duplicate)return
     const items=state.settings.services.filter(s=>selected.has(s.id)).map(s=>({serviceId:s.id,name:s.proposalName||s.name,tableOneOff:Number(s.baseOneOff||0),tableMrr:Number(s.baseMrr||0),oneOff:Number(prices[s.id]?.oneOff ?? s.baseOneOff ?? 0),mrr:Number(prices[s.id]?.mrr ?? s.baseMrr ?? 0)}))
     if(!items.length)return
-    const id=createOpportunity({...form,contactId:duplicate&&duplicateMode==='link'?duplicate.id:'',forceNewContact:Boolean(duplicate&&duplicateMode==='new'),name:form.name||duplicate?.name||'',phone:form.phone||duplicate?.phone||'',email:form.email||duplicate?.email||'',primaryServiceId:items[0]?.serviceId||'',items})
+    const id=createOpportunity({...form,contactId:initialContact?.id||(duplicate&&duplicateMode==='link'?duplicate.id:''),forceNewContact:Boolean(duplicate&&duplicateMode==='new'),name:form.name||duplicate?.name||'',phone:form.phone||duplicate?.phone||'',email:form.email||duplicate?.email||'',primaryServiceId:items[0]?.serviceId||'',items})
+    if(!id)return
     setForm(empty);setSelected(new Set());setPrices({});onClose();onCreated?.(id)
   }
 

@@ -1,6 +1,6 @@
 # CRM Comercial — Contador Luid Gabriel
 
-## V2.3.1 — versão oficial
+## V2.4.0 — integridade e operação
 
 Versão oficial atual do CRM comercial do Contador Luid Gabriel.
 
@@ -20,7 +20,7 @@ Contato
           └─ Snapshot imutável da venda fechada
 ```
 
-### V2.3.1
+### V2.3.1 — funcionalidades preservadas
 
 - Cadastro rápido com cadastro completo opcional.
 - Busca global por cliente, telefone, e-mail, empresa, CNPJ, serviço ou etapa.
@@ -84,3 +84,7 @@ npm run build
 ### Regra de evolução
 
 Mudanças que afetem preços, propostas, etapas, migração ou dados históricos devem incluir teste de domínio antes de chegar à `main`.
+
+## V2.4.0
+
+Correções de validação de backup, preços, agenda, datas, criação de oportunidade, PDF de versões antigas e confirmação de fechamento. A chave local e o schema 5 foram preservados. Novas instalações iniciam vazias; bases existentes não são apagadas. A sincronização entre abas é defensiva, não transacional.
