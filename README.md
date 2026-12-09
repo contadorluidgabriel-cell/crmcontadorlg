@@ -92,3 +92,7 @@ Correções de validação de backup, preços, agenda, datas, criação de oport
 ## Testes de navegador (E2E)
 
 O GitHub Actions executa os testes de domínio, a compilação e o Playwright em Chromium em cada PR e push para main. A suíte usa exclusivamente o servidor local de preview (127.0.0.1:4173), contextos descartáveis e dados fictícios. Não usa o CRM publicado nem dados reais. Para executar localmente: `npm install`, `npx playwright install chromium`, `npm run build`, `npm run test:e2e`. O relatório HTML fica em `playwright-report/` e é anexado ao workflow. A aprovação de CI deve anteceder a publicação de novas versões.
+
+## V2.5.0 — Meu Dia Comercial
+
+Central operacional com pendências acionáveis, retornos de hoje e atrasados, propostas a enviar ou vencer, negociações sem retorno, reativações previstas e produção diária. As oportunidades com compromisso futuro não aparecem como pendência imediata, salvo proposta cuja validade termina antes do retorno agendado. Atividades concluídas automaticamente por encerramento da venda não contam como trabalho manual. Metas mensais e filtros de período ficam em Relatórios. Mantém schema 5 e armazenamento anterior. Novos testes de domínio e navegador cobrem classificação e execução pela agenda.

@@ -1,1 +1,22 @@
 .proposal-fieldset{border:0;padding:0;margin:0;min-width:0}.proposal-fieldset:disabled{opacity:1}.proposal-fieldset:disabled input,.proposal-fieldset:disabled select,.proposal-fieldset:disabled textarea{background:#f8fafc;color:#667085}.pill.unclassified{background:#f2f4f7;color:#667085}
+
+/* V2.5: daily commercial workspace */
+.daily-commercial{display:grid;gap:18px}
+.daily-progress .panel-body{display:grid;gap:12px}
+.daily-progress h2{margin:5px 0 0}
+.daily-progress-info{display:flex;gap:28px;flex-wrap:wrap}
+.daily-progress-info>div{display:grid;gap:3px}
+.daily-progress-info strong{font-size:27px;line-height:1.2}
+.daily-progress-info span,.daily-progress small{font-size:12px;color:var(--muted,#667085)}
+.daily-progress .progress{margin:0}
+.daily-workspace{display:grid;grid-template-columns:minmax(230px,0.8fr) minmax(0,1.6fr);gap:16px;align-items:start}
+.daily-queue{display:grid;gap:5px}
+.daily-queue-button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;border:1px solid transparent;background:transparent;color:inherit;border-radius:9px;padding:11px 10px;font:inherit;cursor:pointer}
+.daily-queue-button:hover,.daily-queue-button.selected{background:#f3f6ff;border-color:#dbe4ff;color:#244fc4}
+.daily-queue-button:focus-visible{outline:2px solid #2456e8;outline-offset:2px}
+.daily-item{border:1px solid #e4e9f1;border-radius:10px;padding:12px;display:grid;gap:8px;min-width:0}
+.daily-item p{margin:0;overflow-wrap:anywhere}
+.daily-item .between{align-items:flex-start;gap:8px}
+.daily-item .grow{min-width:0;overflow-wrap:anywhere}
+.daily-production .section-heading{margin:0 0 10px}
+@media(max-width:780px){.daily-workspace{grid-template-columns:1fr}.daily-progress-info{gap:18px}.daily-item .actions{flex-wrap:wrap}.daily-progress .between{flex-wrap:wrap}}
