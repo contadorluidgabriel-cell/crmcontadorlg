@@ -104,3 +104,7 @@ Registro direto pela agenda, opções rápidas de retorno (hoje, amanhã, 3 ou 7
 ## V2.6.0 — Fluxo comercial
 
 Pipeline simplificado com opção detalhada, sem migração de etapas. Contatos expansíveis e reutilização explícita de empresas. Busca tolerante a acentos e pontuação; filtros de propostas e atividades, separação de reativações sem data, simulação de 12 meses e histórico de perdas após reativação. Não altera o schema 5. Banco de dados e autenticação ainda não fazem parte desta versão.
+
+## V2.7 — CRM em nuvem
+
+Login Supabase, autorização comercial independente, gravação transacional com revisão, autosave, migração inicial explícita e cópias automáticas de revisões. Consulte docs/crm-v2.7-release.md. O armazenamento local antigo não é apagado. O backup externo deve ser exportado para local seguro.
