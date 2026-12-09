@@ -6,7 +6,7 @@ export default function AuthPreview(){
  const generation=useRef(0)
  useEffect(()=>{
   if(!authClient)return
-  const {data:{subscription}}=authClient.auth.onAuthStateChange((_event,s)=>{generation.current++;setAccess({status:'checking'});setSession(s||null)})
+  const {data:{subscription}}=authClient.auth.onAuthStateChange((_event,s)=>{generation.current++;setAccess({status:'checking'});setSession(s?{...s}:null)})
   return ()=>{generation.current++;subscription.unsubscribe()}
  },[])
  useEffect(()=>{
