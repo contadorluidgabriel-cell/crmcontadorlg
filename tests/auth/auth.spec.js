@@ -143,3 +143,5 @@ test('administrador pode exportar revisão automática',async({page})=>{
  const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Baixar JSON'}).click()
  expect((await dl).suggestedFilename()).toBe('crm-backup-revisao-1.json')
 })
+
+test('identidade do produto no login',async({page})=>{await page.goto('/');await expect(page.getByLabel('Meu CRM Digital',{exact:true})).toBeVisible();await expect(page).toHaveTitle('Meu CRM Digital');await expect(page.locator('.auth-brand')).toHaveText('MEU CRM DIGITAL')})
