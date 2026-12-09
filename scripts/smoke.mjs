@@ -171,7 +171,7 @@ console.log('CRM V2.6 commercial workflow tests: OK')
 
 const {readCloud,saveCloud}=await import('../src/lib/cloudSync.js')
 const syncState={...blankState(),revision:3}
-const syncStub={from(table){return {select(){return this},eq(){return this},async maybeSingle(){return {data:table==='crm_workspaces'?{id:'w',name:'Teste',sync_enabled:true}:{revision:3,payload:syncState},error:null}}}},functions:{async invoke(name,{body}){assert.equal(name,'crm-sync');assert.equal(body.workspaceId,'w');assert.equal(body.expectedRevision,3);return {data:{status:'saved',revision:4,state:{...body.state,revision:4}},error:null}}}}
+const syncStub={from(table){return {select(){return this},eq(){return this},abortSignal(){return this},async maybeSingle(){return {data:table==='crm_workspaces'?{id:'w',name:'Teste',sync_enabled:true}:{revision:3,payload:syncState},error:null}}}},functions:{async invoke(name,{body}){assert.equal(name,'crm-sync');assert.equal(body.workspaceId,'w');assert.equal(body.expectedRevision,3);return {data:{status:'saved',revision:4,state:{...body.state,revision:4}},error:null}}}}
 assert.equal((await readCloud(syncStub,'w')).revision,3)
 assert.equal((await saveCloud(syncStub,'w',3,syncState)).revision,4)
 syncStub.functions.invoke=async()=>({data:{status:'conflict',revision:5},error:null})

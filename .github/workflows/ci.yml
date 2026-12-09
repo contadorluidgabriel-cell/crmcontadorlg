@@ -42,6 +42,7 @@ jobs:
       - name: Build authentication preview
         env:
           VITE_CRM_AUTH_PREVIEW: "true"
+          VITE_CRM_SYNC_PREVIEW: "true"
           VITE_SUPABASE_URL: https://auth-preview.example.test
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_only
         run: npm run build

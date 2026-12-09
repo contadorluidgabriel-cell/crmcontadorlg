@@ -4,11 +4,12 @@ export class SyncError extends Error{
 }
 const fail=(code,message)=>new SyncError(code,message)
 export async function readCloud(client,workspaceId){
- const {data:w,error:we}=await client.from('crm_workspaces').select('id,name,sync_enabled').eq('id',workspaceId).maybeSingle()
+ const signal=AbortSignal.timeout(10000)
+ const {data:w,error:we}=await client.from('crm_workspaces').select('id,name,sync_enabled').eq('id',workspaceId).abortSignal(signal).maybeSingle()
  if(we)throw fail('unavailable','Não foi possível consultar o workspace.')
  if(!w)throw fail('forbidden','Acesso comercial não autorizado.')
  if(!w.sync_enabled)return {status:'disabled',workspace:w}
- const {data:row,error}=await client.from('crm_sync_state').select('revision,payload,updated_at').eq('workspace_id',workspaceId).maybeSingle()
+ const {data:row,error}=await client.from('crm_sync_state').select('revision,payload,updated_at').eq('workspace_id',workspaceId).abortSignal(signal).maybeSingle()
  if(error)throw fail('unavailable','Não foi possível consultar os dados em nuvem.')
  if(!row)return {status:'empty',workspace:w,revision:0}
  validateState(row.payload)
@@ -21,7 +22,7 @@ export async function saveCloud(client,workspaceId,expectedRevision,state){
  validateState(state)
  if(state.recovery?.blocked)throw fail('invalid','Base em recuperação.')
  let response
- try{response=await client.functions.invoke('crm-sync',{body:{workspaceId,expectedRevision,state}})}catch{throw fail('unavailable','Falha de conexão. A gravação não foi confirmada.')}
+ try{response=await client.functions.invoke('crm-sync',{body:{workspaceId,expectedRevision,state},signal:AbortSignal.timeout(15000)})}catch{throw fail('unavailable','Falha de conexão. A gravação não foi confirmada.')}
  const {data,error}=response
  if(error){
   let status=error.context?.status

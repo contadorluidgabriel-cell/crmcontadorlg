@@ -1,8 +1,9 @@
 import {test,expect} from '@playwright/test'
+import {blankState} from '../../src/lib/storage.js'
 const uid='22222222-2222-4222-8222-222222222222'
 const user={id:uid,aud:'authenticated',role:'authenticated',email:'teste@example.test',app_metadata:{provider:'email'},user_metadata:{role:'admin'},created_at:'2026-01-01T00:00:00Z'}
 const jwt=()=>[Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url'),Buffer.from(JSON.stringify({sub:uid,role:'authenticated',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'signature'].join('.')
-async function stub(page,{member=true,invalid=false,unavailable=false,userUnavailable=false}={}){
+async function stub(page,{member=true,invalid=false,unavailable=false,userUnavailable=false,cloud=null}={}){
  await page.route('https://auth-preview.example.test/**',async route=>{
   const url=new URL(route.request().url()),path=url.pathname
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS','content-type':'application/json'}
@@ -11,6 +12,9 @@ async function stub(page,{member=true,invalid=false,unavailable=false,userUnavai
   if(path.endsWith('/user'))return route.fulfill({status:userUnavailable?503:200,headers,json:userUnavailable?{message:'unavailable'}:user})
   if(path.endsWith('/logout'))return route.fulfill({status:204,headers})
   if(path.endsWith('/crm_members'))return route.fulfill({status:(typeof unavailable==='function'?unavailable():unavailable)?503:200,headers,json:(typeof unavailable==='function'?unavailable():unavailable)?{message:'unavailable'}:member?[{workspace_id:'33333333-3333-4333-8333-333333333333',role:'admin',crm_workspaces:{name:'Escritório teste'}}]:[]})
+  if(path.endsWith('/crm_workspaces'))return route.fulfill({status:200,headers,json:[{id:'33333333-3333-4333-8333-333333333333',name:'Escritório teste',sync_enabled:Boolean(cloud?.enabled)}]})
+  if(path.endsWith('/crm_sync_state'))return route.fulfill({status:200,headers,json:cloud?.state?[{revision:cloud.state.revision,payload:cloud.state,updated_at:'2026-12-09T12:00:00Z'}]:[]})
+  if(path.endsWith('/crm-sync')&&cloud){const input=route.request().postDataJSON();cloud.calls=(cloud.calls||0)+1;if(cloud.outage)return route.fulfill({status:503,headers,json:{status:'error'}});if(input.expectedRevision!==cloud.state.revision)return route.fulfill({status:200,headers,json:{status:'conflict',revision:cloud.state.revision}});cloud.state={...input.state,revision:cloud.state.revision+1};return route.fulfill({status:200,headers,json:{status:'saved',revision:cloud.state.revision,state:cloud.state}})}
   return route.fulfill({status:404,headers,json:{}})
  })
 }
@@ -33,4 +37,59 @@ test('servidor de identidade indisponível não concede autorização',async({pa
  await stub(page,{userUnavailable:true});await login(page)
  await expect(page.getByRole('heading',{name:'Autorização indisponível'})).toBeVisible({timeout:7000})
  await expect(page.getByRole('heading',{name:'Acesso autorizado'})).toHaveCount(0)
+})
+
+async function openCloud(page,cloud){
+ await stub(page,{cloud});await login(page)
+ await page.getByRole('button',{name:'Abrir prévia em nuvem'}).click()
+}
+async function editGoal(page,value){
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Configurações'}).click()
+ await page.getByLabel('Meta de novos clientes',{exact:true}).fill(String(value))
+ await page.getByRole('button',{name:'Salvar',exact:true}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Alterações não sincronizadas')
+}
+test('workspace real desabilitado não inicializa nem carrega o armazenamento local',async({page})=>{
+ const cloud={enabled:false,calls:0}
+ await openCloud(page,cloud)
+ await expect(page.getByText('Aguardando migração segura. Nenhum dado local foi enviado.')).toBeVisible()
+ expect(cloud.calls).toBe(0)
+ await expect(page.getByRole('button',{name:'Gravar na nuvem'})).toHaveCount(0)
+})
+test('edição em nuvem usa revisão, salva, recarrega e não altera base local',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await page.addInitScript(()=>localStorage.setItem('crm_luid_gabriel_v22','{"private":"PRESERVAR"}'))
+ await openCloud(page,cloud)
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('revisão 1')
+ await editGoal(page,11)
+ await page.getByRole('button',{name:'Gravar na nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('revisão 2')
+ expect(cloud.state.settings.goals.clients).toBe(11)
+ expect(await page.evaluate(()=>localStorage.getItem('crm_luid_gabriel_v22'))).toBe('{"private":"PRESERVAR"}')
+ await page.getByRole('button',{name:'Recarregar da nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Dados sincronizados')
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Configurações'}).click()
+ await expect(page.getByLabel('Meta de novos clientes',{exact:true})).toHaveValue('11')
+})
+test('conflito bloqueia nova gravação e mantém opção de exportar rascunho',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud);await editGoal(page,11)
+ cloud.state={...cloud.state,revision:2,settings:{...cloud.state.settings,goals:{...cloud.state.settings.goals,clients:99}}}
+ await page.getByRole('button',{name:'Gravar na nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Conflito de revisão')
+ await expect(page.getByRole('button',{name:'Gravar na nuvem'})).toBeDisabled()
+ await expect(page.getByRole('button',{name:'Exportar rascunho'})).toBeEnabled()
+ expect(cloud.state.settings.goals.clients).toBe(99)
+ const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'Exportar rascunho'}).click();expect((await downloadPromise).suggestedFilename()).toBe('crm-rascunho-nuvem.json')
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Recarregar da nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('revisão 2')
+})
+test('gravação incerta bloqueia reenvio automático e preserva rascunho',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0,outage:true}
+ await openCloud(page,cloud);await editGoal(page,12)
+ await page.getByRole('button',{name:'Gravar na nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Gravação não confirmada')
+ await expect(page.getByRole('button',{name:'Gravar na nuvem'})).toBeDisabled()
+ await expect(page.getByRole('button',{name:'Exportar rascunho'})).toBeEnabled()
+ expect(cloud.state.revision).toBe(1)
 })
