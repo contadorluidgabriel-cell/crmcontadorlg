@@ -53,7 +53,7 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
       <header className="drawer-head"><div><h2>{contact?.name}</h2><p>{company?.name||'Sem empresa'} · {serviceNames(opp)}</p></div><button className="icon-button" onClick={closeDrawer} aria-label="Fechar"><X/></button></header>
       <div className="drawer-body">
         {leaveTarget&&<section className="drawer-discard-confirm" role="dialog" aria-modal="true" aria-label="Alterações não salvas"><h3>Alterações não salvas</h3><p>As alterações deste formulário ainda não foram salvas. Deseja descartá-las?</p><div className="actions"><button type="button" className="btn" onClick={cancelLeave}>Continuar editando</button><button type="button" className="btn danger" onClick={()=>applyLeave(leaveTarget)}>Descartar alterações</button></div></section>}
-        <div key="drawer-editor-content" inert={Boolean(leaveTarget)}>
+        <div key="drawer-editor-content" className="drawer-editor-content" inert={leaveTarget?true:undefined}>
         <div className="commercial-band">
           <div><span className="eyebrow">Etapa atual</span><b>{opp.stage}</b><small>{stageAge(opp)} dias nesta etapa</small></div>
           <div><span className="eyebrow">Prioridade</span><b>{score.score}/100</b><small>{opp.temp==='hot'?'Lead quente':opp.temp==='warm'?'Lead morno':opp.temp==='cold'?'Lead frio':'Não classificado'}</small></div>
