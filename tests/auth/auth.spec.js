@@ -231,3 +231,18 @@ test('Analista em nuvem cria proposta em revisão única e preserva após recarg
  await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Propostas',exact:true}).click()
  await expect(page.getByText('Contato fictício Analista',{exact:true})).toBeVisible()
 })
+
+test('Modelo personalizado sincroniza na nuvem e permanece após recarga',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud)
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Configurações',exact:true}).click()
+ await page.getByLabel('Serviço do modelo').selectOption('MEI_DASN')
+ await page.getByLabel('Escopo do modelo').fill('Escopo de teste na nuvem')
+ await page.getByRole('button',{name:'Salvar modelo'}).click()
+ await expect.poll(()=>cloud.state.settings.proposalTemplates?.MEI_DASN?.scope).toBe('Escopo de teste na nuvem')
+ expect(cloud.state.revision).toBe(2)
+ await page.reload()
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Configurações',exact:true}).click()
+ await page.getByLabel('Serviço do modelo').selectOption('MEI_DASN')
+ await expect(page.getByLabel('Escopo do modelo')).toHaveValue('Escopo de teste na nuvem')
+})

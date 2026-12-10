@@ -17,7 +17,7 @@ export function validCnpj(value){
  const first=digit(doc.slice(0,12),[5,4,3,2,9,8,7,6,5,4,3,2])
  return Number(doc[12])===first&&Number(doc[13])===digit(doc.slice(0,12)+first,[6,5,4,3,2,9,8,7,6,5,4,3,2])
 }
-export const validOptionalDocument=value=>!String(value??'').trim()||(/^\d{11}$/.test(normDoc(value))||validCnpj(value))
+export const validOptionalDocument=value=>!String(value??'').trim()||typeof value==='string'&&(/^[0-9./\s-]+$/.test(value)&&/^\d{11}$/.test(normDoc(value))||validCnpj(value))
 export const normEmail = value => String(value||'').trim().toLowerCase()
 export const clamp = (n,min,max) => Math.max(min,Math.min(max,n))
 export const periodMatches = (date,period) => {

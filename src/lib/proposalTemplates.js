@@ -3,6 +3,14 @@ export const TEMPLATE_FIELDS=['scope','notIncluded','deadline','payment']
 const exclusion='Taxas públicas, tributos, multas, certificados e serviços adicionais não previstos no escopo.'
 const preset=(scope,deadline='A combinar após a conferência dos documentos')=>({scope,notIncluded:exclusion,deadline,payment:'A combinar',validityDays:7})
 export const DEFAULT_PROPOSAL_TEMPLATES={
+ MEI_ALTERACAO:preset('• Conferência dos dados a alterar\n• Apoio à atualização cadastral permitida\n• Entrega dos comprovantes'),
+ MEI_BAIXA:preset('• Conferência cadastral\n• Apoio ao encerramento da inscrição\n• Orientação sobre obrigações remanescentes; regularização adicional somente se contratada'),
+ MEI_DESENQUADRAMENTO:preset('• Análise das informações para determinar motivo e data de efeito\n• Apoio à comunicação do desenquadramento\n• Orientação sobre próximos passos, conforme diagnóstico'),
+ MEI_MIGRACAO_ME:preset('• Diagnóstico da transição\n• Planejamento das alterações cadastrais necessárias\n• Apoio aos procedimentos previstos no escopo aprovado'),
+ SN_BAIXA:preset('• Conferência dos cadastros e atos necessários\n• Apoio aos procedimentos de encerramento contratados\n• Entrega dos comprovantes disponíveis'),
+ SN_PARCELAMENTO:preset('• Conferência da origem dos débitos abrangidos\n• Avaliação das opções de parcelamento\n• Apoio à formalização após aprovação'),
+ SN_REENQUADRAMENTO:preset('• Avaliação da situação e das condições aplicáveis\n• Apoio aos procedimentos de desenquadramento ou reenquadramento contratados\n• Orientação sobre efeitos e próximos passos'),
+ SN_CONSULTORIA_TRIBUTARIA:preset('• Delimitação da questão contratada\n• Análise dos documentos e informações necessários\n• Entrega da orientação acordada, sujeita à revisão técnica'),
  MEI_ABERTURA:preset('• Conferência dos dados e da atividade\n• Apoio à formalização do MEI\n• Orientação inicial sobre obrigações'),
  MEI_DASN:preset('• Levantamento dos exercícios contratados\n• Preparação e transmissão das declarações após conferência\n• Entrega dos recibos'),
  MEI_PARCELAMENTO_RFB:preset('• Conferência dos débitos abrangidos\n• Solicitação de parcelamento conforme elegibilidade\n• Orientação sobre parcelas e acompanhamento inicial'),
