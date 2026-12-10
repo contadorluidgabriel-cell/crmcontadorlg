@@ -11,7 +11,7 @@ const freshProposal=opp=>({status:'Rascunho',items:structuredClone(opp.items),pr
 export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,notify}){
   const current=getCurrentProposal(opp)
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
-  useEffect(()=>setDraft(current?structuredClone(current):freshProposal(opp)),[opp.id,opp.proposals.length,current?.version])
+  useEffect(()=>setDraft(current?structuredClone(current):freshProposal(opp)),[opp.id,current])
   const maxDiscount=Number(state.settings?.commercialRules?.maxDiscountPercent??40)
   const changed=!!current&&JSON.stringify(draft)!==JSON.stringify(current)
   const printable=draft.items.length>0&&draft.items.every(i=>i.oneOff!==''&&i.mrr!==''&&Number.isFinite(Number(i.oneOff))&&Number.isFinite(Number(i.mrr))&&Number(i.oneOff)>=0&&Number(i.mrr)>=0)
