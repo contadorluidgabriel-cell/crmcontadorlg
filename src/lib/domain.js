@@ -34,7 +34,7 @@ export const proposalTotals=p=>{
 }
 export const snapshotTotals=s=>s?{oneOff:Number(s.oneOff||0),mrr:Number(s.mrr||0),tableOneOff:Number(s.tableOneOff??s.oneOff??0),tableMrr:Number(s.tableMrr??s.mrr??0),oneOffDiscount:Number(s.oneOffDiscount||0),mrrDiscount:Number(s.mrrDiscount||0)}:null
 export const opportunityTotals=opp=>{
-  if(opp?.wonSnapshot){const s=snapshotTotals(opp.wonSnapshot);return{...s,pricing:opp.wonSnapshot.pricing||{}}}
+  if(opp?.wonSnapshot){const s=snapshotTotals(opp.wonSnapshot);const pricing=normalizePricing({pricing:opp.wonSnapshot.pricing}),calculated=proposalTotals({items:opp.wonSnapshot.items||[],pricing});return{...s,pricing,mrrAfterPromotion:pricing.mrrDiscountType==='temporary'&&pricing.mrrDiscountMonths>0?(opp.wonSnapshot.items?.length?calculated.mrrAfterPromotion:s.mrr+s.mrrDiscount):s.mrr}}
   const p=getCurrentProposal(opp)
   return p?proposalTotals(p):proposalTotals({items:opp?.items||[]})
 }

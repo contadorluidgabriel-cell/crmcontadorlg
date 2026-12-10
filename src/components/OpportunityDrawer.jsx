@@ -55,7 +55,7 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
         </div>
         <div className={`next-action prominent ${!next?'missing-action':''}`}><span>Próxima ação</span><b>{next?`${next.type} · ${dateBR(next.date)}${next.time?` às ${next.time}`:''}`:'Nenhuma atividade agendada'}</b>{next?.note&&<small>{next.note}</small>}{activeOpportunity(opp)&&!next&&<button className="link-btn compact" onClick={()=>openActivity(opp.id)}>Agendar próximo passo</button>}</div>
         {missingNextContact(state,opp)&&<div className="notice warning"><b>Sem próximo contato agendado</b><div className="actions spaced"><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button></div></div>}
-        <div className="drawer-actions"><button className="btn primary" onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
+        <div className="drawer-actions"><button className="btn primary" onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
         <div className="tabs">{tabs.map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>switchTab(key)}>{label}</button>)}</div>
         {tab==='summary'&&<OpportunitySummary opp={opp} contact={contact} company={company} score={score} changeStage={changeStage} onEdit={()=>setEditOpen(true)}/>} 
         {tab==='diagnosis'&&<OpportunityDiagnosis opp={opp} onSave={data=>{if(saveDiagnosis(opp.id,data))notify('Diagnóstico salvo.')}}/>}
@@ -68,6 +68,9 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
       const cnpj=normDoc(data.doc)
       const duplicate=cnpj.length===14?state.companies.find(c=>c.id!==company?.id&&normDoc(c.doc)===cnpj):null
       if(duplicate){notify(`Este CNPJ já está cadastrado em ${duplicate.name||'outra empresa'}. O cadastro não foi duplicado.`,'warning');return false}
+      if(!String(data.name||'').trim()){notify('Informe o nome do contato.','warning');return false}
+      const linked=state.opportunities.filter(o=>o.id!==opp.id&&(o.contactId===opp.contactId||o.companyId===opp.companyId)).length
+      if(linked&&!window.confirm('Este cadastro é compartilhado com '+linked+' outra(s) oportunidade(s). Aplicar a alteração aos dados vinculados?'))return false
       updateContactCompany(opp.id,data);setEditOpen(false);notify('Cadastro atualizado.');return true
     }}/>
     <ActionModal action={action} setAction={setAction} opp={opp} contact={contact} markWon={markWon} markLost={markLost} defer={defer} notify={notify}/>

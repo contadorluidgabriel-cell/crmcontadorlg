@@ -185,8 +185,8 @@ export function CrmProvider({children,cloud=null}){
   }
 
   const recordContact=(id,label,nextDate='',options={})=>{
-    if(state.recovery?.blocked||!state.opportunities.some(o=>o.id===id&&activeOpportunity(o))){notify('Não foi possível registrar o contato.','warning');return false}
-    if(nextDate&&!validReturnDate(nextDate)){notify('Informe uma data de retorno válida.','warning');return false}
+    if(state.recovery?.blocked||!state.opportunities.some(o=>o.id===id)){notify('Não foi possível registrar o contato.','warning');return false}
+    if(nextDate&&(!validReturnDate(nextDate)||!state.opportunities.some(o=>o.id===id&&activeOpportunity(o)))){notify('Retorno exige oportunidade ativa e data válida.','warning');return false}
     mutate(next=>{
       const o=next.opportunities.find(x=>x.id===id);if(!o)return
       o.updatedAt=todayStr();event(o,'contact',String(label||'').trim()||'Contato registrado',options.channel?{channel:options.channel}:{})
@@ -213,7 +213,7 @@ export function CrmProvider({children,cloud=null}){
     })
     return true
   }
-  const deleteActivity=id=>mutate(next=>{next.activities=next.activities.filter(a=>a.id!==id)})
+  const deleteActivity=id=>{if(state.activities.some(a=>a.id===id&&a.done)){notify('Atividade concluída preservada no histórico.','warning');return false}mutate(next=>{next.activities=next.activities.filter(a=>a.id!==id)});return true}
 
   const updateSettings=patch=>mutate(next=>{next.settings={...next.settings,...patch}})
   const addService=data=>mutate(next=>next.settings.services.push({id:uid('svc'),...data}))
