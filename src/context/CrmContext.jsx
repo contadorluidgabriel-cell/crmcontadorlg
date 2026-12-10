@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, 
 import { backupBeforeImport, blankState, loadState, migrateLegacy, migrateV4ToV5, readCurrentState, saveState, SCHEMA_VERSION, STORAGE_KEY, PRE_IMPORT_BACKUP_KEY, validateState } from '../lib/storage.js'
 import { createSeed } from '../data/seed.js'
 import { addDays, clamp, normDoc, normEmail, normPhone, nowIso, todayStr, uid } from '../lib/utils.js'
+import { applyAnalystImport } from '../lib/analystImport.js'
 import { scheduleReturn,validReturnDate } from '../lib/followup.js'
 import { activeOpportunity, canSetStage, commercialPricing, createWonSnapshot, getCurrentProposal, proposalCode, terminalOpportunity, validMoney } from '../lib/domain.js'
 
@@ -233,7 +234,13 @@ export function CrmProvider({children,cloud=null}){
     setState({...normalized,recovery:null,revision:Math.max(Number(normalized.revision||0),Number(state.revision||0),Number(readCurrentState()?.revision||0))+1});notify('Backup validado e importado. Uma cópia de segurança do estado anterior foi preservada.');return true
   }
 
-  const api=useMemo(()=>({cloudMode:Boolean(cloud),state,setState,uiPeriod,setUiPeriod,notify,findContact,createOpportunity,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,reactivate,recordContact,addActivity,updateActivity,completeActivity,deleteActivity,updateSettings,addService,removeService,resetDemo,restoreBackup,importBackup}),[state,uiPeriod])
+  const importAnalyst=(input,options)=>{
+    const disk=cloud?null:readCurrentState(),base=disk&&Number(disk.revision)>Number(state.revision)?disk:state
+    const result=applyAnalystImport(base,input,options)
+    setState(result.state)
+    return result.opportunityId
+  }
+  const api=useMemo(()=>({importAnalyst,cloudMode:Boolean(cloud),state,setState,uiPeriod,setUiPeriod,notify,findContact,createOpportunity,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,reactivate,recordContact,addActivity,updateActivity,completeActivity,deleteActivity,updateSettings,addService,removeService,resetDemo,restoreBackup,importBackup}),[state,uiPeriod])
   return <CrmContext.Provider value={api}>{children}{toast&&<div className={`toast ${toast.type}`}>{toast.message}</div>}</CrmContext.Provider>
 }
 export const useCrm=()=>useContext(CrmContext)

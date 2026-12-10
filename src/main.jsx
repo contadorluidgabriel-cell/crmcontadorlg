@@ -6,6 +6,7 @@ import '@fontsource/inter/700.css'
 import './styles.css'
 import './integrity.css'
 import './usability.css'
+import './analyst.css'
 import App from './App.jsx'
 import AuthPreview from './auth/AuthPreview.jsx'
 

@@ -1,3 +1,4 @@
+import {approvedAnalysis} from '../fixtures/analyst.js'
 import { test, expect } from '@playwright/test'
 
 const key = 'crm_luid_gabriel_v22'
@@ -518,6 +519,48 @@ test.describe('negociação mobile',()=>{
   await nav.getByRole('button',{name:'Mais',exact:true}).click()
   await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Propostas',exact:true}).click()
   await expect(page.locator('.responsive-table td[data-label="Cliente"]')).toContainText('Cliente E2E')
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
+ })
+})
+
+test('Analista: valida, confirma, cria rascunho e impede duplicação',async({page})=>{
+ await open(page);await nav(page,'Propostas').click()
+ await page.getByRole('button',{name:'Importar do Analista',exact:true}).click()
+ const m=dialog(page,'Importar do Analista'),raw=approvedAnalysis()
+ await m.getByLabel('JSON aprovado').fill(JSON.stringify(raw))
+ await m.getByRole('button',{name:'Conferir JSON'}).click()
+ await expect(m.getByRole('button',{name:'Confirmar importação'})).toBeDisabled()
+ expect((await saved(page)).opportunities.length).toBe(0)
+ await expect(m).toContainText('Valores conferidos')
+ await m.getByRole('checkbox',{name:/Conferi o cliente/}).check()
+ await m.getByRole('button',{name:'Confirmar importação'}).click()
+ await expect.poll(async()=> (await saved(page)).opportunities.length).toBe(1)
+ const s=await saved(page);expect(s.opportunities[0].stage).toBe('Proposta');expect(s.opportunities[0].proposals[0].status).toBe('Rascunho')
+ await expect(drawer(page).getByLabel('Status',{exact:true})).toHaveValue('Rascunho')
+ await closeDrawer(page);await page.getByRole('button',{name:'Importar do Analista',exact:true}).click()
+ await m.getByLabel('JSON aprovado').fill(JSON.stringify(raw));await m.getByRole('button',{name:'Conferir JSON'}).click()
+ await expect(m).toContainText('Este export_id já foi importado')
+ await expect(m.getByRole('button',{name:'Confirmar importação'})).toBeDisabled()
+})
+test('Analista: divergência de preço bloqueia a gravação',async({page})=>{
+ await open(page);await nav(page,'Propostas').click();await page.getByRole('button',{name:'Importar do Analista',exact:true}).click()
+ const m=dialog(page,'Importar do Analista'),raw=approvedAnalysis();raw.prices.one_time.final_total=0
+ await m.getByLabel('JSON aprovado').fill(JSON.stringify(raw));await m.getByRole('button',{name:'Conferir JSON'}).click()
+ await expect(m).toContainText('Total divergente')
+ await m.getByRole('checkbox',{name:/Conferi o cliente/}).check()
+ await expect(m.getByRole('button',{name:'Confirmar importação'})).toBeDisabled()
+ expect((await saved(page)).opportunities.length).toBe(0)
+})
+test.describe('Analista mobile',()=>{
+ test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+ test('importação de arquivo no celular',async({page})=>{
+  await open(page);await page.getByRole('navigation',{name:'Navegação móvel'}).getByRole('button',{name:'Mais'}).click();await nav(page,'Propostas').click()
+  await page.getByRole('button',{name:'Importar do Analista',exact:true}).click()
+  const m=dialog(page,'Importar do Analista')
+  await m.getByLabel('Arquivo JSON do Analista').setInputFiles({name:'proposta.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(approvedAnalysis()))})
+  await expect(m).toContainText('Valores conferidos');await m.getByRole('checkbox',{name:/Conferi o cliente/}).check()
+  await m.getByRole('button',{name:'Confirmar importação'}).click()
+  await expect.poll(async()=> (await saved(page)).opportunities.length).toBe(1)
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
  })
 })

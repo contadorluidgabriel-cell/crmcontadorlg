@@ -1,3 +1,4 @@
+import {approvedAnalysis} from '../fixtures/analyst.js'
 import {test,expect} from '@playwright/test'
 import {blankState} from '../../src/lib/storage.js'
 const uid='22222222-2222-4222-8222-222222222222'
@@ -211,4 +212,22 @@ test('verificação de gravação incerta permite tentar novamente só após con
  await page.getByRole('button',{name:'Gravar na nuvem'}).click()
  await expect(page.getByRole('region',{name:'Dados e segurança',exact:true})).toContainText('Revisão atual: 2')
  expect(cloud.state.settings.goals.clients).toBe(13)
+})
+
+test('Analista em nuvem cria proposta em revisão única e preserva após recarga',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud)
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Propostas',exact:true}).click()
+ await page.getByRole('button',{name:'Importar do Analista',exact:true}).click()
+ const m=page.getByRole('dialog',{name:'Importar do Analista',exact:true})
+ await m.getByLabel('JSON aprovado').fill(JSON.stringify(approvedAnalysis()))
+ await m.getByRole('button',{name:'Conferir JSON'}).click()
+ await m.getByRole('checkbox',{name:/Conferi o cliente/}).check()
+ await m.getByRole('button',{name:'Confirmar importação'}).click()
+ await expect.poll(()=>cloud.state.revision).toBe(2)
+ expect(cloud.calls).toBe(1);expect(cloud.state.opportunities[0].proposals[0].status).toBe('Rascunho')
+ expect(cloud.state.opportunities[0].proposals[0].analystExportId).toBe('FICTICIO-001')
+ await page.reload()
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Propostas',exact:true}).click()
+ await expect(page.getByText('Contato fictício Analista',{exact:true})).toBeVisible()
 })
