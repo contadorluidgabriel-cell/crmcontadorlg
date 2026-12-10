@@ -22,6 +22,13 @@ function resolve(s,catalog){
  const matches=catalog.filter(c=>name&&[c.name,c.proposalName].some(n=>norm(n)===name))
  return matches.length===1?matches[0]:null
 }
+// Numeric CNPJ checksum. Never strip letters from an unsupported alphanumeric identifier.
+export function validNumericCnpj(doc){
+ if(!/^\d{14}$/.test(doc)||/^([0-9])\1+$/.test(doc))return false
+ const digit=(s,weights)=>{const rest=[...s].reduce((sum,d,i)=>sum+Number(d)*weights[i],0)%11;return rest<2?0:11-rest}
+ const first=digit(doc.slice(0,12),[5,4,3,2,9,8,7,6,5,4,3,2])
+ return Number(doc[12])===first&&Number(doc[13])===digit(doc.slice(0,12)+first,[6,5,4,3,2,9,8,7,6,5,4,3,2])
+}
 export function prepareAnalystImport(input,state){
  const errors=[],warnings=[]
  if(typeof input==='string'&&new TextEncoder().encode(input).length>MAX_ANALYST_BYTES)throw Error('Arquivo acima de 200 KB.')
@@ -33,11 +40,19 @@ export function prepareAnalystImport(input,state){
  if(raw.event!=='proposal_analysis.approved'||raw.analysis?.status!=='approved')errors.push('A análise precisa estar aprovada antes de importar.')
  const exportId=txt(raw.export_id,150)
  if(!exportId||exportId!==raw.export_id||!/^[-a-zA-Z0-9_.:]+$/.test(exportId))errors.push('export_id inválido ou ausente.')
- const doc=normDoc(raw.company?.cnpj),rawDoc=txt(raw.company?.cnpj)
- if(doc.length!==14||!/^([0-9.\/\-\s]+)$/.test(rawDoc)||/^([0-9])\1+$/.test(doc))errors.push('CNPJ numérico de 14 dígitos obrigatório neste contrato.')
- const company={doc,name:txt(raw.company?.trade_name,250)||txt(raw.company?.legal_name,250),type:/SIMEI|\bMEI\b/i.test(txt(raw.company?.tax_regime))?'MEI':'Não informado',city:txt(raw.company?.city,150)}
- if(!company.name)errors.push('Informe o nome da empresa.')
+ const rawDoc=raw.company?.cnpj,doc=normDoc(rawDoc)
+ const regime=txt(raw.company?.tax_regime,150),serviceIds=Array.isArray(raw.services)?raw.services.map(s=>s?.service_id):[]
+ const pf=/pessoa\s+f[ií]sica|^PF$/i.test(regime)||serviceIds.length>0&&serviceIds.every(id=>id==='PF_IRPF')
+ const preCnpj=serviceIds.some(id=>['MEI_ABERTURA','SN_ABERTURA'].includes(id))
+ const noDoc=rawDoc==null||typeof rawDoc==='string'&&!rawDoc.trim()
+ if(!noDoc){
+  if(typeof rawDoc!=='string'||!/^([0-9.\/\-\s]+)$/.test(rawDoc)||!validNumericCnpj(doc))errors.push('CNPJ numérico inválido (formato ou dígitos verificadores). CNPJ alfanumérico ainda requer adequação cadastral.')
+  if(pf)errors.push('Atendimento de pessoa física não deve informar CNPJ.')
+ }else if(!pf&&!preCnpj)errors.push('CNPJ obrigatório para empresa constituída. Ausência permitida para pessoa física ou abertura.')
  const contact={name:txt(raw.contact?.name,200),phone:txt(raw.contact?.phone,40),email:txt(raw.contact?.email,250)}
+ const company={doc:noDoc?'':doc,name:txt(raw.company?.trade_name,250)||txt(raw.company?.legal_name,250)||(noDoc?(pf?contact.name||'Pessoa física':'Empresa em constituição'):''),type:pf?'PF':/SIMEI|\bMEI\b/i.test(regime)?'MEI':'Não informado',city:txt(raw.company?.city,150)}
+ if(noDoc&&(pf||preCnpj))warnings.push(pf?'Pessoa física sem CNPJ: cadastro individual, sem vínculo automático por documento.':'Empresa em constituição: CNPJ poderá ser preenchido posteriormente; sem vínculo automático por documento.')
+ if(!company.name)errors.push('Informe o nome da empresa.')
  if(!Array.isArray(raw.services)||!raw.services.length||raw.services.length>50)errors.push('Informe de 1 a 50 serviços.')
  const lines=[],catalog=state.settings.services,limit=cap(state)
  for(const s of (Array.isArray(raw.services)?raw.services.slice(0,50):[])){
@@ -52,10 +67,14 @@ export function prepareAnalystImport(input,state){
   if(!Number.isInteger(q)||q<1||q>100||table===null||final===null||final>table){errors.push('Quantidade ou preços inválidos: '+svc.id);continue}
   if(table&&100*(table-final)>limit*table+.0001)errors.push('Desconto do serviço acima da política: '+svc.id)
   if(!table||svc.requiresHumanReview)warnings.push('Preço exige conferência humana: '+svc.id)
-  const expected=Number(recurring?svc.baseMrr:svc.baseOneOff)*q
-  if(Math.abs(expected-money(table))>.01)warnings.push('Preço-base diferente do catálogo atual: '+svc.id+' (confira quantidade, faixa e adicionais).')
+  const unit=Number(recurring?svc.baseMrr:svc.baseOneOff)
+  const expected=!recurring&&Number.isFinite(svc.extraSameEngagement)&&svc.extraSameEngagement>=0?unit+(q-1)*svc.extraSameEngagement:unit*q
+  const withinRange=!recurring&&Number.isFinite(svc.priceMax)&&money(table)>=expected-.01&&money(table)<=svc.priceMax*q+.01
+  if(!withinRange&&Math.abs(expected-money(table))>.01)warnings.push('Preço-base diferente do catálogo atual: '+svc.id+' (confira quantidade, faixa e adicionais).')
   if(svc.warning)warnings.push(txt(svc.warning,500))
+  if(s.discount_type!=null&&!['temporary','permanent'].includes(s.discount_type))errors.push('Tipo de desconto inválido: '+svc.id)
   const discountType=s.discount_type==='temporary'?'temporary':'permanent',months=s.discount_months??0
+  if(!recurring&&(discountType==='temporary'||months!==0))errors.push('Desconto temporário não se aplica a serviço avulso: '+svc.id)
   if(recurring&&discountType==='temporary'&&(!Number.isInteger(months)||months<1||months>120))errors.push('Duração promocional inválida: '+svc.id)
   if(recurring&&discountType==='permanent'&&months!==0)errors.push('Prazo incompatível com desconto permanente: '+svc.id)
   if(recurring&&table&&100*(table-final)>20*table&&discountType==='permanent')warnings.push('Desconto mensal permanente superior a 20%: '+svc.id)
@@ -96,9 +115,9 @@ export function applyAnalystImport(state,input,options={}){
  if(importedAnalystId(state,p.exportId))throw Error('Este export_id já foi importado.')
  const next=structuredClone(state),day=todayStr(),now=nowIso(),source=txt(options.source,80)||'Não informado'
  const data={...p.contact,...options.contact},name=txt(data.name,200),phone=txt(data.phone,40),email=txt(data.email,250)
- let company=next.companies.find(c=>normDoc(c.doc)===p.company.doc)
+ let company=p.company.doc?next.companies.find(c=>normDoc(c.doc)===p.company.doc):null
  const target=options.opportunityId?next.opportunities.find(o=>o.id===options.opportunityId):null
- if(options.opportunityId&&(!target||!activeOpportunity(target)||target.companyId!==company?.id))throw Error('Oportunidade selecionada não está ativa ou não corresponde ao CNPJ.')
+ if(options.opportunityId&&(!target||!activeOpportunity(target)||!p.company.doc||target.companyId!==company?.id))throw Error('Oportunidade selecionada não está ativa ou não corresponde ao CNPJ.')
  let contact=options.contactId?next.contacts.find(c=>c.id===options.contactId):null
  if(options.contactId&&!contact)throw Error('Contato selecionado não existe.')
  if(target){if(contact&&contact.id!==target.contactId)throw Error('Contato não corresponde à oportunidade.');contact=next.contacts.find(c=>c.id===target.contactId)}
