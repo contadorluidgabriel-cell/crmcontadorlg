@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import {prepareAnalystImport,applyAnalystImport,analystCatalog,validNumericCnpj} from '../src/lib/analystImport.js'
 import {blankState} from '../src/lib/storage.js'
 import {proposalTotals} from '../src/lib/domain.js'
+import {validCnpj,normDoc} from '../src/lib/utils.js'
+import {matchesOpportunity} from '../src/lib/commercialView.js'
+import {inspectBackup} from '../src/lib/migration.js'
+import {getProposalTemplate,applyProposalTemplate,normalizeProposalTemplate} from '../src/lib/proposalTemplates.js'
 const clone=structuredClone
 const eq=(a,b)=>assert.equal(Math.round(a*100),Math.round(b*100))
 const line=(id,table,final=table,kind='one_time',q=1,type='permanent',months=0)=>({service_id:id,billing_type:kind,quantity:q,table_price:table,final_price:final,discount_type:type,discount_months:months})
@@ -60,10 +64,18 @@ run('Catálogo exportado sem dados pessoais de leads',()=>{const x=base(),r=appl
 run('Dois prospects sem documento não compartilham cadastro',()=>{const a=raw([line('SN_ABERTURA',800)],'Simples Nacional'),b=raw([line('PF_IRPF',0)],'Pessoa física');a.company.cnpj='';b.company.cnpj='';const x=applyAnalystImport(blankState(),a,{confirmed:true}),y=applyAnalystImport(x.state,b,{confirmed:true});assert.equal(y.state.companies.length,2);assert.notEqual(y.state.opportunities[0].companyId,y.state.opportunities[1].companyId);assert.ok(y.state.companies.every(c=>c.doc===''))})
 run('Formalização MEI sem CNPJ',()=>{const x=raw([line('MEI_ABERTURA',100)]);delete x.company.cnpj;assert.equal(applyAnalystImport(blankState(),x,{confirmed:true}).state.companies[0].doc,'')})
 run('Três DASN por R$300',()=>{const p=prepareAnalystImport(raw([line('MEI_DASN',300,300,'one_time',3)]),blankState());assert.deepEqual(p.errors,[]);assert.ok(!p.warnings.some(w=>w.includes('Preço-base diferente')))})
-block('CNPJ alfanumérico não é truncado',x=>x.company.cnpj='AB123456000190',/alfanumérico/)
+block('CNPJ alfanumérico inválido não é truncado',x=>x.company.cnpj='AB123456000190',/CNPJ/)
 block('CNPJ com sequência repetida',x=>x.company.cnpj='11111111111111',/CNPJ/)
 run('CNPJ formatado e válido',()=>{const x=base();x.company.cnpj='11.222.333/0001-81';assert.ok(validNumericCnpj('11222333000181'));assert.deepEqual(prepareAnalystImport(x,blankState()).errors,[])})
 block('Desconto temporário em avulso',x=>{x.services[0].discount_type='temporary';x.services[0].discount_months=3},/temporário não se aplica/)
 block('Regime PF não libera serviço empresarial',x=>{x.company.tax_regime='Pessoa física';delete x.company.cnpj},/incompatível/)
 run('Preço de faixa contratual não gera falso alerta',()=>{const p=prepareAnalystImport(raw([line('SN_ALTERACAO',750)],'Simples Nacional'),blankState());assert.deepEqual(p.errors,[]);assert.ok(!p.warnings.some(w=>w.includes('Preço-base diferente')))})
+// Officially published example used only to verify the algorithm, never persisted.
+run('CNPJ alfanumérico oficial: cálculo e normalização',()=>{assert.ok(validCnpj('00.000.000/E08G-12'));assert.ok(validCnpj('00.000.000/e08g-12'));assert.equal(normDoc('00.000.000/e08g-12'),'00000000E08G12');assert.ok(!validCnpj('00.000.000/E08G-13'))})
+const alphaStem='12AB34560001',checkAlpha=(s,w)=>{const r=[...s].reduce((v,d,i)=>v+(d.charCodeAt(0)-48)*w[i],0)%11;return r<2?0:11-r},alphaFirst=checkAlpha(alphaStem,[5,4,3,2,9,8,7,6,5,4,3,2]),alpha=alphaStem+alphaFirst+checkAlpha(alphaStem+alphaFirst,[6,5,4,3,2,9,8,7,6,5,4,3,2])
+run('Importação alfanumérica preserva letras e busca',()=>{const x=base();x.company.cnpj=alpha.toLowerCase();const a=applyAnalystImport(blankState(),x,{confirmed:true}),o=a.state.opportunities[0];assert.equal(a.state.companies[0].doc,alpha);assert.equal(o.proposals[0].recipient.doc,alpha);assert.ok(matchesOpportunity(a.state,o,alpha.toLowerCase()));assert.ok(matchesOpportunity(a.state,o,alpha.slice(0,2)+'.'+alpha.slice(2,5)+'.'+alpha.slice(5,8)+'/'+alpha.slice(8,12)+'-'+alpha.slice(12)));const y=clone(x);y.export_id+='B';y.company.cnpj=alpha;const z=applyAnalystImport(a.state,y,{confirmed:true,opportunityId:a.opportunityId});assert.equal(z.state.companies.length,1);assert.equal(z.state.opportunities[0].proposals.length,2)})
+run('Backup detecta duplicata alfanumérica em caixa diferente',()=>{const s=blankState();s.companies=[{id:'a',doc:alpha},{id:'b',doc:alpha.toLowerCase()}];assert.throws(()=>inspectBackup(s),/CNPJ duplicado/)})
+run('Modelo preserva dados e valores',()=>{const x=base(),r=applyAnalystImport(blankState(),x,{confirmed:true}),p=r.state.opportunities[0].proposals[0],t=getProposalTemplate(r.state.settings,'MEI_ABERTURA'),next=applyProposalTemplate(p,t);assert.ok(next.scope.includes('formalização'));assert.deepEqual(next.items,p.items);assert.deepEqual(next.pricing,p.pricing);assert.deepEqual(next.recipient,p.recipient);assert.equal(next.notes,p.notes);assert.equal(next.status,p.status);assert.notEqual(p.scope,next.scope)})
+run('Personalização de modelo e validade inválida',()=>{const s=blankState(),t={scope:'Escopo próprio',notIncluded:'',deadline:'A combinar',payment:'PIX',validityDays:15};s.settings.proposalTemplates={MEI_ABERTURA:t};assert.deepEqual(getProposalTemplate(s.settings,'MEI_ABERTURA'),t);assert.throws(()=>normalizeProposalTemplate({...t,validityDays:91}),/Validade/)})
+run('Modelos cobrem os 25 serviços padrão',()=>{const s=blankState();assert.equal(s.settings.services.filter(x=>getProposalTemplate(s.settings,x.id)).length,s.settings.services.length)})
 const fails=rows.filter(r=>!r.pass);console.log('ANALYST_SIMULATIONS '+JSON.stringify({total:rows.length,passed:rows.length-fails.length,failed:fails.length,failures:fails}));assert.equal(fails.length,0)

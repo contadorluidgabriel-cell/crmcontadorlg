@@ -5,6 +5,7 @@ import { addDays, dateBR, money, todayStr } from '../../lib/utils.js'
 import { proposalFinancialView } from '../../lib/commercialView.js'
 import { printProposal } from '../../lib/proposalPrint.js'
 import SaleConfirmation from '../SaleConfirmation.jsx'
+import {getProposalTemplate,applyProposalTemplate} from '../../lib/proposalTemplates.js'
 
 const defaultPricing=()=>({oneOffDiscountType:'amount',oneOffDiscountValue:0,mrrDiscountPercent:0,mrrDiscountType:'permanent',mrrDiscountMonths:0})
 const freshProposal=opp=>({status:'Rascunho',items:structuredClone(opp.items),pricing:defaultPricing(),payment:'PIX',validity:addDays(todayStr(),7),scope:'',notIncluded:'',deadline:'',clientNotes:'',notes:''})
@@ -12,6 +13,7 @@ const freshProposal=opp=>({status:'Rascunho',items:structuredClone(opp.items),pr
 export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,notify,onDirtyChange}){
   const current=getCurrentProposal(opp)
   const [closing,setClosing]=useState(null)
+  const [templateId,setTemplateId]=useState('')
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
   const baseline=JSON.stringify(current||freshProposal(opp))
   // Reset on a real saved-version change, not on parent navigation renders.
@@ -25,6 +27,8 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const expiry=proposalExpiry(draft)
   const forecast=proposalFinancialView(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)})
 
+  const availableTemplates=state.settings.services.filter(s=>getProposalTemplate(state.settings,s.id))
+  const applyTemplate=()=>{const template=getProposalTemplate(state.settings,templateId);if(!template)return;if(!draft.items.some(i=>i.serviceId===templateId)&&!window.confirm('Este modelo é de um serviço que não consta nos itens. Aplicar apenas o texto, sem adicionar serviço?'))return;if((draft.scope||draft.notIncluded||draft.deadline||draft.payment!=='PIX')&&!window.confirm('Substituir escopo, exclusões, prazo, pagamento e validade? O editor ficará em rascunho; valores, dados do cliente e histórico salvo serão mantidos.'))return;setDraft(v=>({...applyProposalTemplate(v,template),status:'Rascunho'}));notify('Modelo aplicado ao rascunho. Revise antes de salvar.')}
   const addService=id=>{
     const service=state.settings.services.find(x=>x.id===id)
     if(!service||draft.items.some(i=>i.serviceId===id))return
@@ -51,6 +55,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
 
     <details className="commercial-details"><summary>Impacto financeiro da negociação · 12 meses</summary><div className="proposal-forecast"><div><span>Valor-base estimado</span><b>{money(forecast.base)}</b></div><div><span>Valor negociado estimado</span><b>{money(forecast.negotiated)}</b></div><div><span>Descontos concedidos</span><b>{money(forecast.discount)}</b></div></div><small>Simulação com 12 mensalidades e o avulso. Não representa recebimentos realizados ou lucro.</small></details>
     <fieldset disabled={locked} className="proposal-fieldset">
+      {!locked&&<div className="notice spaced"><b>Modelo de proposta</b><p>Preencha o escopo e as condições de um serviço. Valores e dados do cliente permanecem intactos.</p><div className="form-grid two"><label className="field"><span>Modelo reutilizável</span><select value={templateId} onChange={e=>setTemplateId(e.target.value)}><option value="">Selecione um modelo</option>{availableTemplates.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><button type="button" className="btn" disabled={!templateId} onClick={applyTemplate}>Aplicar modelo</button></div></div>}
       <div className="section-heading"><h3>Escopo comercial</h3><p>Estes campos alimentam a proposta que será enviada ao cliente.</p></div>
       <label className="field"><span>O que está incluído</span><textarea value={draft.scope||''} onChange={e=>setDraft(v=>({...v,scope:e.target.value}))} placeholder={'Ex.:\n• Análise das pendências\n• Regularização cadastral\n• Entrega e orientação final'}/></label>
       <label className="field"><span>O que não está incluído</span><textarea value={draft.notIncluded||''} onChange={e=>setDraft(v=>({...v,notIncluded:e.target.value}))} placeholder="Taxas públicas, certificados, serviços extraordinários..."/></label>

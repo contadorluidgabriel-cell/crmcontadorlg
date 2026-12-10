@@ -1,3 +1,4 @@
+import {normDoc} from './utils.js'
 import {blankState,validateState,migrateLegacy,migrateV4ToV5,STORAGE_KEY} from './storage.js'
 export const MAX_STATE_BYTES=2000000
 export function inspectBackup(raw){
@@ -11,8 +12,8 @@ export function inspectBackup(raw){
  validateState(state)
  const docs=new Set()
  for(const c of state.companies){
-  const doc=String(c.doc||'').replace(/\D/g,'')
-  if(doc.length===14){if(docs.has(doc))throw new Error('CNPJ duplicado. Corrija a base antes de migrar.');docs.add(doc)}
+  const doc=normDoc(c.doc)
+  if(/^[A-Z0-9]{12}[0-9]{2}$/.test(doc)){if(docs.has(doc))throw new Error('CNPJ duplicado. Corrija a base antes de migrar.');docs.add(doc)}
  }
  for(const s of state.settings.services)if(!s.name?.trim()||!Number.isFinite(Number(s.baseOneOff))||!Number.isFinite(Number(s.baseMrr))||Number(s.baseOneOff)<0||Number(s.baseMrr)<0)throw new Error('Catálogo contém valor inválido.')
  const clean={...state,recovery:null}

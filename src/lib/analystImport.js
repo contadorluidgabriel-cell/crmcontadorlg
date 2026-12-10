@@ -1,4 +1,4 @@
-import {addDays,normDoc,normEmail,normPhone,nowIso,todayStr,uid} from './utils.js'
+import {addDays,normDoc,normEmail,normPhone,nowIso,todayStr,uid,validCnpj} from './utils.js'
 import {activeOpportunity,commercialPricing,getCurrentProposal,proposalCode,proposalTotals} from './domain.js'
 import {validateState} from './storage.js'
 export const MAX_ANALYST_BYTES=200000
@@ -22,13 +22,8 @@ function resolve(s,catalog){
  const matches=catalog.filter(c=>name&&[c.name,c.proposalName].some(n=>norm(n)===name))
  return matches.length===1?matches[0]:null
 }
-// Numeric CNPJ checksum. Never strip letters from an unsupported alphanumeric identifier.
-export function validNumericCnpj(doc){
- if(!/^\d{14}$/.test(doc)||/^([0-9])\1+$/.test(doc))return false
- const digit=(s,weights)=>{const rest=[...s].reduce((sum,d,i)=>sum+Number(d)*weights[i],0)%11;return rest<2?0:11-rest}
- const first=digit(doc.slice(0,12),[5,4,3,2,9,8,7,6,5,4,3,2])
- return Number(doc[12])===first&&Number(doc[13])===digit(doc.slice(0,12)+first,[6,5,4,3,2,9,8,7,6,5,4,3,2])
-}
+// Compatibility export for older test clients.
+export const validNumericCnpj=doc=>/^\d{14}$/.test(normDoc(doc))&&validCnpj(doc)
 export function prepareAnalystImport(input,state){
  const errors=[],warnings=[]
  if(typeof input==='string'&&new TextEncoder().encode(input).length>MAX_ANALYST_BYTES)throw Error('Arquivo acima de 200 KB.')
@@ -47,7 +42,7 @@ export function prepareAnalystImport(input,state){
  if(pf&&!preCnpj&&serviceIds.some(id=>id!=='PF_IRPF'))errors.push('Regime de pessoa física incompatível com os serviços empresariais informados.')
  const noDoc=rawDoc==null||typeof rawDoc==='string'&&!rawDoc.trim()
  if(!noDoc){
-  if(typeof rawDoc!=='string'||!/^([0-9.\/\-\s]+)$/.test(rawDoc)||!validNumericCnpj(doc))errors.push('CNPJ numérico inválido (formato ou dígitos verificadores). CNPJ alfanumérico ainda requer adequação cadastral.')
+  if(typeof rawDoc!=='string'||!/^[A-Za-z0-9./\s-]+$/.test(rawDoc)||!validCnpj(doc))errors.push('CNPJ inválido (formato ou dígitos verificadores).')
   if(pf)errors.push('Atendimento de pessoa física não deve informar CNPJ.')
  }else if(!pf&&!preCnpj)errors.push('CNPJ obrigatório para empresa constituída. Ausência permitida para pessoa física ou abertura.')
  const contact={name:txt(raw.contact?.name,200),phone:txt(raw.contact?.phone,40),email:txt(raw.contact?.email,250)}
