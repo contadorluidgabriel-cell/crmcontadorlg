@@ -12,10 +12,12 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const current=getCurrentProposal(opp)
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
   useEffect(()=>setDraft(current?structuredClone(current):freshProposal(opp)),[opp.id,opp.proposals.length,current?.version])
-  const maxDiscount=Number(state.settings?.commercialRules?.maxDiscountPercent||40)
+  const maxDiscount=Number(state.settings?.commercialRules?.maxDiscountPercent??40)
+  const changed=!!current&&JSON.stringify(draft)!==JSON.stringify(current)
+  const printable=draft.items.length>0&&draft.items.every(i=>i.oneOff!==''&&i.mrr!==''&&Number.isFinite(Number(i.oneOff))&&Number.isFinite(Number(i.mrr))&&Number(i.oneOff)>=0&&Number(i.mrr)>=0)
   const locked=['Ganho','Perdido','Adiado'].includes(opp.stage)
   const totals=useMemo(()=>proposalTotals(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)}),[draft,locked,maxDiscount])
-  const expiry=proposalExpiry(current)
+  const expiry=proposalExpiry(draft)
   const forecast=proposalFinancialView(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)})
 
   const addService=id=>{
@@ -26,17 +28,19 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const patchItem=(idx,key,value)=>setDraft(v=>({...v,items:v.items.map((item,n)=>n===idx?{...item,[key]:value}:item)}))
   const patchPricing=(key,value)=>setDraft(v=>({...v,pricing:{...defaultPricing(),...(v.pricing||{}),[key]:value}}))
   const print=()=>{
-    if(!current){notify('Salve a proposta antes de gerar o PDF.','warning');return}
+    if(!current||(!locked&&changed)){notify('Salve as alterações da proposta antes de gerar o PDF definitivo.','warning');return}
     if(!printProposal(state,opp,current))notify('O navegador bloqueou a abertura do PDF. Libere pop-ups e tente novamente.','warning')
   }
 
+  const preview=()=>{if(!printable){notify('Selecione pelo menos um serviço e informe valores válidos.','warning');return}if(!printProposal(state,opp,{...draft,pricing:commercialPricing(draft,maxDiscount),version:current?.version||1,createdAt:current?.createdAt||todayStr()},{preview:true}))notify('Libere pop-ups para visualizar a proposta.','warning')}
   return <div>
+    {!locked&&(!current||changed)&&<div className="notice warning"><b>{current?'Alterações ainda não salvas':'Nova proposta'}</b><br/>Revise a prévia antes de salvar. O PDF definitivo utiliza somente uma versão salva.</div>}
     {locked&&<div className="notice warning"><b>Proposta histórica bloqueada</b><br/>A oportunidade está {opp.stage.toLowerCase()}. Os valores foram preservados para não alterar a receita histórica. Para uma nova negociação, reative quando aplicável ou crie outra oportunidade.</div>}
     <div className="proposal-summary">
       <div><span>Versão atual</span><b>{current?`V${current.version}`:'Nova'}</b><small>{current?.code||'Será gerado ao salvar'}</small></div>
       <div><span>Avulso final</span><b>{money(totals.oneOff)}</b>{totals.oneOffDiscount>0&&<small>Base {money(totals.baseOneOff)} · desconto {money(totals.oneOffDiscount)}</small>}</div>
       <div><span>MRR final</span><b>{money(totals.mrr)}</b>{totals.mrrDiscount>0&&<small>Base {money(totals.baseMrr)} · desconto {money(totals.mrrDiscount)}/mês</small>}{totals.pricing.mrrDiscountType==='temporary'&&totals.mrrDiscount>0&&<small>Após {totals.pricing.mrrDiscountMonths} meses: {money(totals.mrrAfterPromotion)}/mês</small>}</div>
-      <div><span>Validade</span><b className={expiry<0?'text-danger':''}>{current?dateBR(current.validity):dateBR(draft.validity)}</b>{current&&<small>{expiry<0?`Vencida há ${Math.abs(expiry)} dias`:expiry===0?'Vence hoje':`${expiry} dias restantes`}</small>}</div>
+      <div><span>Validade</span><b className={expiry<0?'text-danger':''}>{dateBR(draft.validity)}</b>{current&&<small>{expiry<0?`Vencida há ${Math.abs(expiry)} dias`:expiry===0?'Vence hoje':`${expiry} dias restantes`}</small>}</div>
     </div>
 
     <details className="commercial-details"><summary>Impacto financeiro da negociação · 12 meses</summary><div className="proposal-forecast"><div><span>Valor-base estimado</span><b>{money(forecast.base)}</b></div><div><span>Valor negociado estimado</span><b>{money(forecast.negotiated)}</b></div><div><span>Descontos concedidos</span><b>{money(forecast.discount)}</b></div></div><small>Simulação com 12 mensalidades e o avulso. Não representa recebimentos realizados ou lucro.</small></details>
@@ -46,6 +50,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
       <label className="field"><span>O que não está incluído</span><textarea value={draft.notIncluded||''} onChange={e=>setDraft(v=>({...v,notIncluded:e.target.value}))} placeholder="Taxas públicas, certificados, serviços extraordinários..."/></label>
       <div className="form-grid two"><label className="field"><span>Prazo estimado</span><input value={draft.deadline||''} onChange={e=>setDraft(v=>({...v,deadline:e.target.value}))} placeholder="Ex.: até 10 dias úteis após documentos"/></label><label className="field"><span>Validade</span><input type="date" value={draft.validity||''} onChange={e=>setDraft(v=>({...v,validity:e.target.value}))}/></label></div>
 
+      <div className="actions proposal-validity-presets">{[7,15,30].map(n=><button type="button" className="btn small" key={n} onClick={()=>setDraft(v=>({...v,validity:addDays(todayStr(),n)}))}>{n} dias</button>)}</div>
       <div className="section-heading"><h3>Itens e valores-base</h3><p>Os descontos são registrados separadamente para preservar preço de tabela e preço final.</p></div>
       <div className="service-list">{draft.items.map((item,idx)=><div className="proposal-item" key={`${item.serviceId}-${idx}`}><div className="grow"><b>{item.name}</b></div><label>Avulso base<input type="number" min="0" value={item.oneOff} onChange={e=>patchItem(idx,'oneOff',e.target.value)}/></label><label>MRR base<input type="number" min="0" value={item.mrr} onChange={e=>patchItem(idx,'mrr',e.target.value)}/></label><button type="button" className="icon-button danger" onClick={()=>setDraft(v=>({...v,items:v.items.filter((_,n)=>n!==idx)}))} aria-label="Remover serviço"><X/></button></div>)}</div>
       <label className="field"><span>Adicionar serviço</span><select value="" onChange={e=>{addService(e.target.value);e.target.value=''}}><option value="">Selecione...</option>{state.settings.services.filter(s=>!draft.items.some(i=>i.serviceId===s.id)).map(s=><option value={s.id} key={s.id}>{s.name}{s.requiresHumanReview?' · sob análise':''}</option>)}</select></label>
@@ -64,7 +69,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
       <label className="field"><span>Observação interna</span><textarea value={draft.notes||''} onChange={e=>setDraft(v=>({...v,notes:e.target.value}))} placeholder="Não precisa constar na proposta enviada."/></label>
     </fieldset>
 
-    <div className="actions proposal-actions">{!locked&&<><button className="btn primary" onClick={()=>onSave(draft,false)}>Salvar proposta</button>{current&&<button className="btn" onClick={()=>onSave(draft,true)}>Criar nova versão</button>}</>}<button className="btn" onClick={print}><Printer/>PDF / imprimir</button>{!locked&&<><button className="btn" onClick={onWhatsApp}>WhatsApp</button><button className="btn success" onClick={onWon}><Check/>Marcar como ganho</button></>}</div>
+    <div className="actions proposal-actions">{!locked&&<><button className="btn primary" disabled={!printable} onClick={()=>onSave(draft,false)}>Salvar proposta</button>{current&&<button className="btn" disabled={!printable} onClick={()=>onSave(draft,true)}>Criar nova versão</button>}</>}{!locked&&<button className="btn" disabled={!printable} onClick={preview}>Visualizar proposta</button>}<button className="btn" disabled={!current||(!locked&&changed)} onClick={print}><Printer/>PDF / imprimir</button>{!locked&&<><button className="btn" onClick={onWhatsApp}>WhatsApp</button><button className="btn success" disabled={!current||changed} onClick={onWon}><Check/>Marcar como ganho</button></>}</div>
 
     {opp.proposals.length>0&&<><div className="section-heading"><h3>Histórico de versões</h3><p>Versões enviadas não desaparecem quando a negociação muda.</p></div><div className="version-list">{[...opp.proposals].sort((a,b)=>b.version-a.version).map(v=>{const t=proposalTotals(v);return <div className="version-row" key={v.id}><span><b>V{v.version} · {v.status}</b><small>{v.code||'Sem código'} · criada em {dateBR(v.createdAt)} · {v.items.map(i=>i.name).join(' + ')}</small></span><span>{money(t.oneOff)}<small>{money(t.mrr)}/mês</small></span><button className="btn small" onClick={()=>{if(!printProposal(state,opp,v))notify('Libere pop-ups para imprimir.','warning')}}>PDF V{v.version}</button></div>})}</div></>}
   </div>
