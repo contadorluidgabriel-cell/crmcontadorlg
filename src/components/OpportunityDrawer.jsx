@@ -15,17 +15,17 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
   const {state,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,notify}=useCrm()
   const opp=state.opportunities.find(o=>o.id===id)
   const contact=opp&&getContact(state,opp),company=opp&&getCompany(state,opp)
-  const [tab,setTab]=useState(initialTab)
+  const [navigation,setNavigation]=useState({tab:initialTab,pending:null,discard:0})
+  const {tab,pending:leaveTarget,discard}=navigation
   const [action,setAction]=useState(null)
   const [editOpen,setEditOpen]=useState(false)
   const dirtyEditor=useRef(false)
   const setEditorDirty=React.useCallback(dirty=>{dirtyEditor.current=dirty},[])
-  const [leaveTarget,setLeaveTarget]=useState(null)
-  const applyLeave=target=>{dirtyEditor.current=false;setLeaveTarget(null);if(target==='close')onClose();else setTab(target)}
-  const requestLeave=target=>{if(dirtyEditor.current||document.querySelector('.drawer [data-unsaved="true"]'))setLeaveTarget(target);else applyLeave(target)}
+  const cancelLeave=()=>setNavigation(n=>({...n,pending:null}))
+  const applyLeave=target=>{dirtyEditor.current=false;if(target==='close'){onClose();return}setNavigation(n=>({tab:target,pending:null,discard:n.discard+1}))}
+  const requestLeave=target=>{if(leaveTarget)return;if(dirtyEditor.current||document.querySelector('.drawer [data-unsaved="true"]'))setNavigation(n=>({...n,pending:target}));else applyLeave(target)}
   const closeDrawer=()=>requestLeave('close')
   const switchTab=key=>{if(key!==tab)requestLeave(key)}
-  useEffect(()=>setTab(initialTab),[id,initialTab])
   if(!opp)return null
 
   const score=scoreBreakdown(state,opp),next=activeOpportunity(opp)?nextActivity(state,opp.id):null,totals=opportunityTotals(opp)
@@ -52,6 +52,8 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
     <aside className="drawer show">
       <header className="drawer-head"><div><h2>{contact?.name}</h2><p>{company?.name||'Sem empresa'} · {serviceNames(opp)}</p></div><button className="icon-button" onClick={closeDrawer} aria-label="Fechar"><X/></button></header>
       <div className="drawer-body">
+        {leaveTarget&&<section className="drawer-discard-confirm" role="dialog" aria-modal="true" aria-label="Alterações não salvas"><h3>Alterações não salvas</h3><p>As alterações deste formulário ainda não foram salvas. Deseja descartá-las?</p><div className="actions"><button type="button" className="btn" onClick={cancelLeave}>Continuar editando</button><button type="button" className="btn danger" onClick={()=>applyLeave(leaveTarget)}>Descartar alterações</button></div></section>}
+        <div key="drawer-editor-content" inert={Boolean(leaveTarget)}>
         <div className="commercial-band">
           <div><span className="eyebrow">Etapa atual</span><b>{opp.stage}</b><small>{stageAge(opp)} dias nesta etapa</small></div>
           <div><span className="eyebrow">Prioridade</span><b>{score.score}/100</b><small>{opp.temp==='hot'?'Lead quente':opp.temp==='warm'?'Lead morno':opp.temp==='cold'?'Lead frio':'Não classificado'}</small></div>
@@ -62,10 +64,11 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
         <div className="drawer-actions"><button className="btn primary" onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
         <div className="tabs">{tabs.map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>switchTab(key)}>{label}</button>)}</div>
         {tab==='summary'&&<OpportunitySummary opp={opp} contact={contact} company={company} score={score} changeStage={changeStage} onEdit={()=>setEditOpen(true)}/>} 
-        {tab==='diagnosis'&&<OpportunityDiagnosis opp={opp} onDirtyChange={setEditorDirty} onSave={data=>{if(saveDiagnosis(opp.id,data))notify('Diagnóstico salvo.')}}/>}
-        {tab==='proposal'&&<ProposalWorkspace opp={opp} state={state} onDirtyChange={setEditorDirty} notify={notify} onSave={(data,newVersion)=>{if(saveProposal(opp.id,data,newVersion))notify(newVersion?'Nova versão da proposta criada.':'Proposta salva.')}} onWhatsApp={openWhatsApp} onWon={()=>setAction('won')}/>} 
+        {tab==='diagnosis'&&<OpportunityDiagnosis key={opp.id+'-diagnosis-'+discard} opp={opp} onDirtyChange={setEditorDirty} onSave={data=>{if(saveDiagnosis(opp.id,data))notify('Diagnóstico salvo.')}}/>}
+        {tab==='proposal'&&<ProposalWorkspace key={opp.id+'-proposal-'+discard} opp={opp} state={state} onDirtyChange={setEditorDirty} notify={notify} onSave={(data,newVersion)=>{if(saveProposal(opp.id,data,newVersion))notify(newVersion?'Nova versão da proposta criada.':'Proposta salva.')}} onWhatsApp={openWhatsApp} onWon={()=>setAction('won')}/>} 
         {tab==='activities'&&<OpportunityActivities state={state} opp={opp} openActivity={openActivity}/>} 
         {tab==='history'&&<OpportunityHistory opp={opp}/>} 
+        </div>
       </div>
     </aside>
     <EditModal open={editOpen} onClose={()=>setEditOpen(false)} opp={opp} contact={contact} company={company} onSave={data=>{
@@ -77,7 +80,6 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
       if(linked&&!window.confirm('Este cadastro é compartilhado com '+linked+' outra(s) oportunidade(s). Aplicar a alteração aos dados vinculados?'))return false
       updateContactCompany(opp.id,data);setEditOpen(false);notify('Cadastro atualizado.');return true
     }}/>
-    <Modal open={Boolean(leaveTarget)} title="Alterações não salvas" onClose={()=>setLeaveTarget(null)} footer={<><button className="btn" onClick={()=>setLeaveTarget(null)}>Continuar editando</button><button className="btn danger" onClick={()=>applyLeave(leaveTarget)}>Descartar alterações</button></>}><p>As alterações deste formulário ainda não foram salvas. Deseja descartá-las?</p></Modal>
     <ActionModal action={action} setAction={setAction} opp={opp} contact={contact} markWon={markWon} markLost={markLost} defer={defer} notify={notify}/>
   </>
 }

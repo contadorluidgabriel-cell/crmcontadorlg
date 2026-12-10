@@ -40,7 +40,7 @@ function CrmApp({externalView,onViewChange}){
     <div hidden={Boolean(controls?.attention)}>
     <NewOpportunityModal open={newLead.open} initialContact={newLead.contact} onClose={()=>setNewLead({open:false,contact:null})} onCreated={openOpportunity}/>
     <ActivityModal open={!!activity} opportunityId={activity?.opportunityId} activity={activity?.item} onClose={()=>setActivity(null)}/>
-    {drawer&&<OpportunityDrawer id={drawer.id} initialTab={drawer.tab} onClose={()=>setDrawer(null)} openActivity={openActivity}/>}
+    {drawer&&<OpportunityDrawer key={drawer.id+':'+drawer.tab} id={drawer.id} initialTab={drawer.tab} onClose={()=>setDrawer(null)} openActivity={openActivity}/>}
     </div> 
   </Shell>
 }

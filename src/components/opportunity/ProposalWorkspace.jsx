@@ -12,6 +12,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const current=getCurrentProposal(opp)
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
   const baseline=JSON.stringify(current||freshProposal(opp))
+  // Reset on a real saved-version change, not on parent navigation renders.
   useEffect(()=>setDraft(JSON.parse(baseline)),[opp.id,baseline])
   const maxDiscount=Number(state.settings?.commercialRules?.maxDiscountPercent??40)
   const changed=JSON.stringify(draft)!==baseline
