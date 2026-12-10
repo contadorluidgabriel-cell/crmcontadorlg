@@ -160,3 +160,14 @@ test('painel de nuvem fica apenas nas configurações e sair da conta encerra se
  await page.getByRole('button',{name:'Sair da conta'}).click()
  await expect(page.getByRole('heading',{name:'Entrar no CRM'})).toBeVisible()
 })
+
+test('status compacto e configurações funcionam em tela móvel',async({page})=>{
+ await page.setViewportSize({width:390,height:844})
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud)
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Gravar na nuvem'})).toHaveCount(0)
+ await openData(page)
+ await expect(page.getByRole('button',{name:'Versões de backup'})).toBeVisible()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
+})
