@@ -102,7 +102,7 @@ export default function CloudSyncPreview({membership,userId,suspended=false,onEx
  const attention=['conflict','uncertain','error'].includes(status)
  const label=busy?'Sincronizando...':status==='conflict'?'Conflito de revisão':status==='uncertain'?'Gravação não confirmada':status==='error'?'Gravação recusada':dirty?'Alterações não sincronizadas':remotePending?'Atualização disponível':checkFailed?'Nuvem indisponível':'Dados sincronizados'
  const tone=attention?'danger':busy||dirty||remotePending||checkFailed?'pending':'synced'
- const controls={label,tone,attention,locked:appLocked,readonly,admin:membership.role==='admin',suspended,busy,auto,setAuto,dirty,error,storageError,remotePending,checkFailed,canVerify:status==='uncertain'&&!busy&&!suspended,verifyUncertain,revision:loaded.revision,draft,savedDrafts,backups,save,refresh:()=>refresh(),listBackups,closeBackups:()=>setBackups(null),exportRevision,recover,
+ const controls={label,tone,attention,locked:appLocked,readonly,admin:membership.role==='admin',suspended,busy,auto,setAuto,dirty,error,storageError,remotePending,checkFailed,canVerify:status==='uncertain'&&!busy&&!suspended,verifyUncertain,revision:loaded.revision,backupState:loaded.state,draft,savedDrafts,backups,save,refresh:()=>refresh(),listBackups,closeBackups:()=>setBackups(null),exportRevision,recover,
  canSave:!busy&&!readonly&&!suspended&&dirty&&status==='ready',
  canRecover:row=>!dirty&&!busy&&!readonly&&!suspended&&row.expectedRevision===base.current?.revision&&status==='ready',
  exportBackup:()=>downloadBackup(loaded.state,'crm-backup-nuvem.json'),
