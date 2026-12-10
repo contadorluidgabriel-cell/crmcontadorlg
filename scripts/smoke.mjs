@@ -224,3 +224,5 @@ const over=approvedAnalysis();over.services[0].final_price=0
 assert.ok(prepareAnalystImport(over,empty).errors.some(e=>e.includes('acima')))
 assert.ok(!('contacts' in analystCatalog(imported.state)))
 console.log('CRM V2.8.4 analyst import tests: OK')
+
+await import('./analyst-simulations.mjs')

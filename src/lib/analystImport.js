@@ -44,6 +44,7 @@ export function prepareAnalystImport(input,state){
  const regime=txt(raw.company?.tax_regime,150),serviceIds=Array.isArray(raw.services)?raw.services.map(s=>s?.service_id):[]
  const pf=/pessoa\s+f[ií]sica|^PF$/i.test(regime)||serviceIds.length>0&&serviceIds.every(id=>id==='PF_IRPF')
  const preCnpj=serviceIds.some(id=>['MEI_ABERTURA','SN_ABERTURA'].includes(id))
+ if(pf&&!preCnpj&&serviceIds.some(id=>id!=='PF_IRPF'))errors.push('Regime de pessoa física incompatível com os serviços empresariais informados.')
  const noDoc=rawDoc==null||typeof rawDoc==='string'&&!rawDoc.trim()
  if(!noDoc){
   if(typeof rawDoc!=='string'||!/^([0-9.\/\-\s]+)$/.test(rawDoc)||!validNumericCnpj(doc))errors.push('CNPJ numérico inválido (formato ou dígitos verificadores). CNPJ alfanumérico ainda requer adequação cadastral.')

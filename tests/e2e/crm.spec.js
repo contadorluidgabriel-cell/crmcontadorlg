@@ -564,3 +564,20 @@ test.describe('Analista mobile',()=>{
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
  })
 })
+
+test('Analista: abertura sem CNPJ e IRPF não vinculam cadastros vazios',async({page})=>{
+ await open(page);await nav(page,'Propostas').click()
+ const submit=async(raw)=>{await page.getByRole('button',{name:'Importar do Analista',exact:true}).click();const m=dialog(page,'Importar do Analista');await m.getByLabel('JSON aprovado').fill(JSON.stringify(raw));await m.getByRole('button',{name:'Conferir JSON'}).click();await expect(m).toContainText('Sem CNPJ');await m.getByRole('checkbox',{name:/Conferi o cliente/}).check();await m.getByRole('button',{name:'Confirmar importação'}).click();await expect(drawer(page)).toBeVisible();await closeDrawer(page)}
+ const opening=approvedAnalysis('OPENING-NODOC');delete opening.company.cnpj;opening.company.tax_regime='Simples Nacional';opening.services=[{service_id:'SN_ABERTURA',billing_type:'one_time',quantity:1,table_price:800,final_price:800,discount_type:'permanent',discount_months:0}];opening.prices={one_time:{table_total:800,discount_total:0,final_total:800},recurring:{table_monthly_total:0,discount_monthly_total:0,final_monthly_total:0}};opening.conditions={initial_price:800,monthly_price:0}
+ await submit(opening)
+ const pf=structuredClone(opening);pf.export_id='PF-NODOC';pf.contact={name:'Pessoa fictícia',email:'pf@example.test'};pf.company={tax_regime:'Pessoa física'};pf.services=[{service_id:'PF_IRPF',billing_type:'one_time',quantity:1,table_price:0,final_price:0,discount_type:'permanent',discount_months:0}];pf.prices.one_time={table_total:0,discount_total:0,final_total:0};pf.conditions.initial_price=0
+ await submit(pf)
+ const s=await saved(page);expect(s.opportunities.length).toBe(2);expect(s.companies.length).toBe(2);expect(s.companies.every(c=>c.doc==='')).toBe(true)
+})
+test('Analista: CNPJ inválido e tipo de desconto desconhecido bloqueiam importação',async({page})=>{
+ await open(page);await nav(page,'Propostas').click();await page.getByRole('button',{name:'Importar do Analista',exact:true}).click()
+ const m=dialog(page,'Importar do Analista'),raw=approvedAnalysis();raw.company.cnpj='12345678000100';raw.services[2].discount_type='inventado';raw.services[2].discount_months=0
+ await m.getByLabel('JSON aprovado').fill(JSON.stringify(raw));await m.getByRole('button',{name:'Conferir JSON'}).click()
+ await expect(m).toContainText('CNPJ numérico inválido');await expect(m).toContainText('Tipo de desconto inválido')
+ await m.getByRole('checkbox',{name:/Conferi o cliente/}).check();await expect(m.getByRole('button',{name:'Confirmar importação'})).toBeDisabled();expect((await saved(page)).opportunities.length).toBe(0)
+})
