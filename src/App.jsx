@@ -13,8 +13,9 @@ import Proposals from './pages/Proposals.jsx'
 import Reports from './pages/Reports.jsx'
 import Settings from './pages/Settings.jsx'
 
-function CrmApp(){
-  const [view,setView]=useState('central')
+function CrmApp({externalView,onViewChange}){
+  const [localView,setLocalView]=useState('central')
+  const view=externalView??localView,setView=onViewChange||setLocalView
   const [newLead,setNewLead]=useState({open:false,contact:null})
   const [drawer,setDrawer]=useState(null)
   const [activity,setActivity]=useState(null)
@@ -39,4 +40,4 @@ function CrmApp(){
   </Shell>
 }
 
-export default function App({cloud=null}){return <CrmProvider cloud={cloud}><CrmApp/></CrmProvider>}
+export default function App({cloud=null,view,onViewChange}){return <CrmProvider cloud={cloud}><CrmApp externalView={view} onViewChange={onViewChange}/></CrmProvider>}
