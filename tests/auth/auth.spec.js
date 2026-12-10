@@ -246,3 +246,18 @@ test('Modelo personalizado sincroniza na nuvem e permanece após recarga',async(
  await page.getByLabel('Serviço do modelo').selectOption('MEI_DASN')
  await expect(page.getByLabel('Escopo do modelo')).toHaveValue('Escopo de teste na nuvem')
 })
+
+test('Backup externo criptografado exporta, verifica e não altera revisão',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud);await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Configurações',exact:true}).click()
+ const password='Senha de teste 123!'
+ await page.getByLabel('Senha do backup (mínimo 12 caracteres)',{exact:true}).fill(password);await page.getByLabel('Repetir senha para exportar').fill(password)
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Gerar backup criptografado'}).click();const file=await dl
+ expect(file.suggestedFilename()).toBe('mcd-backup-criptografado-r1.json')
+ await expect(page.getByText('Cópia criptografada gerada e conferida.',{exact:false})).toBeVisible()
+ await page.getByLabel('Arquivo criptografado para verificar').setInputFiles(await file.path())
+ await page.getByLabel('Senha do backup (mínimo 12 caracteres)',{exact:true}).fill(password)
+ await page.getByRole('button',{name:'Verificar backup externo'}).click()
+ await expect(page.getByText('Backup autenticado e validado.',{exact:false})).toBeVisible()
+ expect(cloud.calls).toBe(0);expect(cloud.state.revision).toBe(1)
+})

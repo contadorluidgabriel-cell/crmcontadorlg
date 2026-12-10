@@ -1,6 +1,5 @@
 import {activeOpportunity,getCurrentProposal,opportunityTotals,scoreBreakdown,reportData,cohortData,lastInteractionDate} from './domain.js'
 import {dailyCommercial,localDay} from './daily.js'
-import {addDays,periodMatches} from './utils.js'
 const labels={overdue:'Retorno atrasado',today:'Retorno de hoje',new:'Primeiro contato',draft:'Revisar e enviar proposta',expiring:'Conferir validade e negociar',waiting:'Retomar proposta',unscheduled:'Definir próximo passo',reactivation:'Reativar negociação'}
 const ranks={overdue:0,expiring:1,today:2,new:3,reactivation:4,waiting:5,draft:6,unscheduled:7}
 const tabs={draft:'proposal',waiting:'proposal',expiring:'proposal'}
@@ -28,9 +27,9 @@ const discountBucket=p=>{const t=opportunityTotals(p),base=t.oneOff+t.oneOffDisc
 export function commercialIndicators(state,period='month'){
  const r=reportData(state,period),cohort=cohortData(state,period),won=r.won.filter(o=>o.wonSnapshot),days=r.won.map(o=>dateAge(o.createdAt,o.wonAt)).filter(n=>n!==null)
  const service=new Map(),source=new Map(),discounts=new Map()
- let one=0,mrr=0,discountTotal=0
+ let discountTotal=0
  for(const o of won){
-  const t=opportunityTotals(o),d=discountBucket(o);one+=t.oneOff;mrr+=t.mrr;discountTotal+=d.discount
+  const d=discountBucket(o);discountTotal+=d.discount
   for(const i of o.wonSnapshot.items||[]){const key=i.serviceId||i.name;if(!key)continue;const row=service.get(key)||{id:key,name:i.name||key,wins:0};if(!(row.seen||[]).includes(o.id)){row.wins++;row.seen=[...(row.seen||[]),o.id]}service.set(key,row)}
   const row=discounts.get(d.bucket)||{label:d.bucket,wins:0,discount:0};row.wins++;row.discount+=d.discount;discounts.set(d.bucket,row)
  }

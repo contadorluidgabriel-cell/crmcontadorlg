@@ -1,9 +1,10 @@
-import React,{useRef,useState} from 'react'
+import React,{useEffect,useRef,useState} from 'react'
 import {encryptPortableBackup,decryptPortableBackup,MAX_PORTABLE_BYTES} from '../lib/portableBackup.js'
 import {downloadBackup,equivalentState} from '../lib/migration.js'
 export default function PortableBackupPanel({state,disabled=false}){
  const [password,setPassword]=useState(''),[repeat,setRepeat]=useState(''),[file,setFile]=useState(null),[busy,setBusy]=useState(false),[result,setResult]=useState(null),[message,setMessage]=useState(''),[error,setError]=useState('')
  const generation=useRef(0)
+ useEffect(()=>{if(disabled){generation.current++;setPassword('');setRepeat('');setFile(null);setResult(null)}return()=>{generation.current++}},[disabled])
  const change=fn=>v=>{generation.current++;fn(v);setResult(null);setMessage('');setError('')}
  const run=async(mode)=>{if(disabled||busy)return;const token=++generation.current;setBusy(true);setMessage('');setError('');setResult(null)
  try{
