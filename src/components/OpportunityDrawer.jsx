@@ -8,7 +8,7 @@ import ProposalWorkspace from './opportunity/ProposalWorkspace.jsx'
 import OpportunityActivities from './opportunity/OpportunityActivities.jsx'
 import OpportunityHistory from './opportunity/OpportunityHistory.jsx'
 import { useCrm } from '../context/CrmContext.jsx'
-import { getCompany, getContact, nextActivity, opportunityTotals, scoreBreakdown, serviceNames, stageAge } from '../lib/domain.js'
+import { getCompany, getContact, nextActivity, opportunityTotals, scoreBreakdown, serviceNames, stageAge, missingNextContact, activeOpportunity } from '../lib/domain.js'
 import { addDays, dateBR, money, normDoc, normPhone, todayStr } from '../lib/utils.js'
 
 export default function OpportunityDrawer({id,initialTab='summary',onClose,openActivity}){
@@ -49,7 +49,8 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
           <div><span className="eyebrow">Prioridade</span><b>{score.score}/100</b><small>{opp.temp==='hot'?'Lead quente':opp.temp==='warm'?'Lead morno':opp.temp==='cold'?'Lead frio':'Não classificado'}</small></div>
           <div><span className="eyebrow">Potencial</span><b>{money(totals.oneOff)}</b><small>{totals.mrr?`${money(totals.mrr)}/mês de MRR`:'Sem MRR'}</small></div>
         </div>
-        <div className={`next-action prominent ${!next?'missing-action':''}`}><span>Próxima ação</span><b>{next?`${next.type} · ${dateBR(next.date)}${next.time?` às ${next.time}`:''}`:'Nenhuma atividade agendada'}</b>{next?.note&&<small>{next.note}</small>}{!next&&<button className="link-btn compact" onClick={()=>openActivity(opp.id)}>Agendar próximo passo</button>}</div>
+        <div className={`next-action prominent ${!next?'missing-action':''}`}><span>Próxima ação</span><b>{next?`${next.type} · ${dateBR(next.date)}${next.time?` às ${next.time}`:''}`:'Nenhuma atividade agendada'}</b>{next?.note&&<small>{next.note}</small>}{activeOpportunity(opp)&&!next&&<button className="link-btn compact" onClick={()=>openActivity(opp.id)}>Agendar próximo passo</button>}</div>
+        {missingNextContact(state,opp)&&<div className="notice warning"><b>Sem próximo contato agendado</b><div className="actions spaced"><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button></div></div>}
         <div className="drawer-actions"><button className="btn primary" onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
         <div className="tabs">{tabs.map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>setTab(key)}>{label}</button>)}</div>
         {tab==='summary'&&<OpportunitySummary opp={opp} contact={contact} company={company} score={score} changeStage={changeStage} onEdit={()=>setEditOpen(true)}/>} 
