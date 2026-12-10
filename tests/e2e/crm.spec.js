@@ -605,3 +605,11 @@ test('Modelo de proposta personalizado é reutilizado sem alterar valores',async
  await drawer(page).getByRole('button',{name:'Salvar proposta',exact:true}).click()
  const s=await saved(page);expect(s.opportunities[0].proposals[0].items[0].oneOff).toBe(500);expect(s.opportunities[0].proposals[0].items[0].mrr).toBe(250);expect(s.opportunities[0].proposals[0].scope).toBe('Escopo reutilizável aprovado para teste')
 })
+
+test('Prioridades sugeridas e aprendizado comercial refletem dados reais da sessão',async({page})=>{
+ await open(page);await lead(page);await closeDrawer(page)
+ const panel=page.getByRole('region',{name:'Prioridades sugeridas'});await expect(panel).toContainText('Cliente E2E');await expect(panel).toContainText('Primeiro contato')
+ await panel.getByRole('button',{name:'Abrir prioridade'}).click();await expect(drawer(page)).toBeVisible();await closeDrawer(page)
+ await nav(page,'Relatórios').click();await expect(page.getByRole('region',{name:'Aprendizado comercial'})).toBeVisible()
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Exportar indicadores agregados'}).click();expect((await dl).suggestedFilename()).toBe('mcd-indicadores-agregados.json')
+})

@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react'
 import MetricCard from '../components/MetricCard.jsx'
+import CommercialPriorities from '../components/CommercialPriorities.jsx'
 import CompleteActivityModal from '../components/CompleteActivityModal.jsx'
 import ContactModal from '../components/ContactModal.jsx'
 import { useCrm } from '../context/CrmContext.jsx'
@@ -31,6 +32,7 @@ export default function Central({openOpportunity,openActivity}){
       <small>O progresso considera atividades registradas, não metas de vendas. Encerramentos automáticos não contam como produção.</small>
     </div>
   </section>
+  <CommercialPriorities state={state} clock={clock} openOpportunity={openOpportunity}/>
   <div className="daily-workspace">
     <section className="panel"><header className="panel-head"><div><h2>Minha agenda comercial</h2><small>Selecione uma pendência para agir</small></div></header><div className="panel-body daily-queue">
       <label className="field daily-mobile-select"><span>Categoria da agenda</span><select aria-label="Categoria da agenda" value={group} onChange={e=>setSelected(e.target.value)}>{GROUPS.map(([key,title])=><option key={key} value={key}>{title} ({groups[key].length})</option>)}<option value="no-contact">Sem próximo contato ({withoutContact.length})</option></select></label>

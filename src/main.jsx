@@ -7,6 +7,7 @@ import './styles.css'
 import './integrity.css'
 import './usability.css'
 import './analyst.css'
+import './insights.css'
 import App from './App.jsx'
 import AuthPreview from './auth/AuthPreview.jsx'
 

@@ -226,3 +226,6 @@ assert.ok(!('contacts' in analystCatalog(imported.state)))
 console.log('CRM V2.8.4 analyst import tests: OK')
 
 await import('./analyst-simulations.mjs')
+
+await import('./analyst-benchmark.mjs')
+await import('./commercial-recovery.mjs')

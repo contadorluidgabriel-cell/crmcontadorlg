@@ -1,6 +1,7 @@
 import {addDays,normDoc,normEmail,normPhone,nowIso,todayStr,uid,validCnpj} from './utils.js'
 import {activeOpportunity,commercialPricing,getCurrentProposal,proposalCode,proposalTotals} from './domain.js'
 import {validateState} from './storage.js'
+import {analystFactReview} from './analystReview.js'
 export const MAX_ANALYST_BYTES=200000
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)
 const txt=(v,max=8000)=>typeof v==='string'?v.trim().slice(0,max):''
@@ -64,7 +65,8 @@ export function prepareAnalystImport(input,state){
   if(table&&100*(table-final)>limit*table+.0001)errors.push('Desconto do serviço acima da política: '+svc.id)
   if(!table||svc.requiresHumanReview)warnings.push('Preço exige conferência humana: '+svc.id)
   const unit=Number(recurring?svc.baseMrr:svc.baseOneOff)
-  const expected=!recurring&&Number.isFinite(svc.extraSameEngagement)&&svc.extraSameEngagement>=0?unit+(q-1)*svc.extraSameEngagement:unit*q
+  const volume=raw.company?.average_invoices_per_month
+  const expected=recurring&&svc.id==='MEI_PROFISSIONAL'&&typeof volume==='number'&&Number.isFinite(volume)&&volume>=0?unit*q+Math.max(0,volume-svc.includedInvoices)*svc.extraInvoice:!recurring&&Number.isFinite(svc.extraSameEngagement)&&svc.extraSameEngagement>=0?unit+(q-1)*svc.extraSameEngagement:unit*q
   const withinRange=!recurring&&Number.isFinite(svc.priceMax)&&money(table)>=expected-.01&&money(table)<=svc.priceMax*q+.01
   if(!withinRange&&Math.abs(expected-money(table))>.01)warnings.push('Preço-base diferente do catálogo atual: '+svc.id+' (confira quantidade, faixa e adicionais).')
   if(svc.warning)warnings.push(txt(svc.warning,500))
@@ -93,11 +95,12 @@ export function prepareAnalystImport(input,state){
  const temp=recurring[0]?.discountType==='temporary',months=temp?recurring[0].months:0
  const pricing={oneOffDiscountType:'amount',oneOffDiscountValue:money(totals.one.table-totals.one.final),mrrDiscountPercent:totals.mrr.table?100*(totals.mrr.table-totals.mrr.final)/totals.mrr.table:0,mrrDiscountType:temp?'temporary':'permanent',mrrDiscountMonths:months}
  const items=lines.map(l=>({serviceId:l.serviceId,name:l.name,tableOneOff:l.recurring?0:money(l.table),tableMrr:l.recurring?money(l.table):0,oneOff:l.recurring?0:money(l.table),mrr:l.recurring?money(l.table):0,quantity:l.q}))
+ const factWarnings=analystFactReview(raw.company,lines,catalog);warnings.push(...factWarnings)
  const a=raw.analysis||{},alerts=list(raw.alerts),pains=list(raw.pains)
  if(alerts.length)warnings.push(...alerts.map(s=>'Alerta do Analista: '+s))
  if(a.requires_human_review||a.confidence==='low')warnings.push('Análise exige revisão humana.')
  const c=raw.conditions||{},payment=[txt(c.payment_terms)||txt(c.payment),Array.isArray(c.monthly_due_date_options)?'Vencimento: dias '+c.monthly_due_date_options.filter(n=>Number.isInteger(n)&&n>=1&&n<=31).join(', '):'',txt(c.first_month_rule),Number.isInteger(c.cancellation_notice_days)?'Aviso de cancelamento: '+c.cancellation_notice_days+' dias':''].filter(Boolean).join(' · ')
- const diagnosis={regime:txt(raw.company?.tax_regime,150),employees:typeof raw.company?.employees==='number'?String(raw.company.employees):txt(raw.company?.employees,100),invoices:typeof raw.company?.average_invoices_per_month==='number'?String(raw.company.average_invoices_per_month):txt(raw.company?.average_invoices_per_month,100),pending:pains.length?'Avaliar':'',notes:[txt(a.current_situation),txt(a.main_need),txt(a.recommended_solution),pains.length?'Dores:\n'+bullets(pains):'',alerts.length?'Alertas:\n'+bullets(alerts):''].filter(Boolean).join('\n\n')}
+ const diagnosis={regime:txt(raw.company?.tax_regime,150),employees:typeof raw.company?.employees==='number'?String(raw.company.employees):txt(raw.company?.employees,100),invoices:typeof raw.company?.average_invoices_per_month==='number'?String(raw.company.average_invoices_per_month):txt(raw.company?.average_invoices_per_month,100),pending:pains.length?'Avaliar':'',notes:[txt(a.current_situation),txt(a.main_need),txt(a.recommended_solution),pains.length?'Dores:\n'+bullets(pains):'',alerts.length?'Alertas:\n'+bullets(alerts):'',factWarnings.length?'Conferências do CRM:\n'+bullets(factWarnings):''].filter(Boolean).join('\n\n')}
  const proposal={status:'Rascunho',items,pricing,payment,validity:addDays(todayStr(),7),scope:section(raw.scope),notIncluded:typeof raw.exclusions==='string'?txt(raw.exclusions):bullets(raw.exclusions),deadline:section(raw.deadline),clientNotes:[txt(raw.client_notes?.summary),txt(raw.client_notes?.public_charges_notice)].filter(Boolean).join('\n\n'),notes:['Importação: '+exportId,txt(raw.internal_notes?.approved_structure),txt(raw.internal_notes?.commercial_strategy),txt(a.confidence)?'Confiança: '+txt(a.confidence):'',txt(a.internal_justification)].filter(Boolean).join('\n'),analystExportId:exportId}
  const t=proposalTotals(proposal),normalized=proposalTotals({...proposal,pricing:commercialPricing(proposal,limit)})
  if(Math.round(t.oneOff*100)!==totals.one.final||Math.round(t.mrr*100)!==totals.mrr.final||Math.round(normalized.oneOff*100)!==totals.one.final||Math.round(normalized.mrr*100)!==totals.mrr.final)errors.push('Os valores não podem ser reproduzidos com a política de preços do CRM.')
