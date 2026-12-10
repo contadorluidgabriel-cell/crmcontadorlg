@@ -1,6 +1,7 @@
 import {addDays,normDoc,normEmail,normPhone,nowIso,todayStr,uid,validCnpj} from './utils.js'
 import {activeOpportunity,commercialPricing,getCurrentProposal,proposalCode,proposalTotals} from './domain.js'
 import {validateState} from './storage.js'
+import {analystFactReview} from './analystReview.js'
 export const MAX_ANALYST_BYTES=200000
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)
 const txt=(v,max=8000)=>typeof v==='string'?v.trim().slice(0,max):''
@@ -93,6 +94,7 @@ export function prepareAnalystImport(input,state){
  const temp=recurring[0]?.discountType==='temporary',months=temp?recurring[0].months:0
  const pricing={oneOffDiscountType:'amount',oneOffDiscountValue:money(totals.one.table-totals.one.final),mrrDiscountPercent:totals.mrr.table?100*(totals.mrr.table-totals.mrr.final)/totals.mrr.table:0,mrrDiscountType:temp?'temporary':'permanent',mrrDiscountMonths:months}
  const items=lines.map(l=>({serviceId:l.serviceId,name:l.name,tableOneOff:l.recurring?0:money(l.table),tableMrr:l.recurring?money(l.table):0,oneOff:l.recurring?0:money(l.table),mrr:l.recurring?money(l.table):0,quantity:l.q}))
+ warnings.push(...analystFactReview(raw.company,lines,catalog))
  const a=raw.analysis||{},alerts=list(raw.alerts),pains=list(raw.pains)
  if(alerts.length)warnings.push(...alerts.map(s=>'Alerta do Analista: '+s))
  if(a.requires_human_review||a.confidence==='low')warnings.push('Análise exige revisão humana.')

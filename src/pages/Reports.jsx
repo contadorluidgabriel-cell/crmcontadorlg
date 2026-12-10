@@ -1,5 +1,6 @@
 import React from 'react'
 import MetricCard from '../components/MetricCard.jsx'
+import CommercialIndicators from '../components/CommercialIndicators.jsx'
 import { useCrm } from '../context/CrmContext.jsx'
 import { cohortData, funnelData, historicalLosses, opportunityTotals, periodLabel, reportData } from '../lib/domain.js'
 import { money } from '../lib/utils.js'
@@ -26,5 +27,6 @@ export default function Reports(){
   <div className="two-grid"><section className="panel"><header className="panel-head"><h2>Origem · entradas e receita</h2></header><div className="panel-body">{Object.entries(r.bySource).sort((a,b)=>b[1].leads-a[1].leads).map(([name,x])=><div className="bar-row" key={name}><span>{name}</span><div className="bar-track"><span style={{width:`${x.leads/max*100}%`}}/></div><b>{x.leads}</b><small>{x.wins} ganhos · {money(x.mrr)} MRR</small></div>)}{!Object.keys(r.bySource).length&&<div className="empty">Sem dados.</div>}</div></section><section className="panel"><header className="panel-head"><div><h2>Histórico de perdas</h2><small>{losses.length} eventos no período, inclusive oportunidades reativadas</small></div></header><div className="panel-body list-stack">{Object.entries(historicalReasons).map(([name,count])=><div className="list-row" key={name}><span className="status-dot danger"/><span><b>{name}</b><small>{count} negociação(ões) encerrada(s) no período</small></span></div>)}{!Object.keys(historicalReasons).length&&<div className="empty">Sem perdas no período.</div>}</div></section></div>
 
   <section className="panel table-wrap spaced responsive-table"><header className="panel-head"><div><h2>Conversão por serviço · coorte</h2><small>Denominador = oportunidades que entraram no período</small></div></header><table><thead><tr><th>Serviço</th><th>Entraram</th><th>Ganhos</th><th>Perdidos</th><th>Conversão das decisões</th><th>Taxa sobre entradas</th></tr></thead><tbody>{Object.entries(cohort.byService).map(([name,x])=>{const decisions=x.won+x.lost;return <tr key={name}><td data-label="Serviço"><b>{name}</b></td><td data-label="Entraram">{x.entered}</td><td data-label="Ganhos">{x.won}</td><td data-label="Perdidos">{x.lost}</td><td data-label="Conversão das decisões">{decisions?`${(x.won/decisions*100).toFixed(1)}%`:'—'}</td><td data-label="Taxa sobre entradas">{x.entered?`${(x.won/x.entered*100).toFixed(1)}%`:'—'}</td></tr>})}{!Object.keys(cohort.byService).length&&<tr><td colSpan="6"><div className="empty">Sem oportunidades na coorte selecionada.</div></td></tr>}</tbody></table></section>
+  <CommercialIndicators state={state} period={uiPeriod}/>
  </>
 }
