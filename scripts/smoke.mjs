@@ -194,3 +194,33 @@ const ds={length:1,key:()=>dk,getItem:()=>JSON.stringify({state:migratable,saved
 assert.equal(readDrafts(ds,draftPrefix('u','w')).length,1)
 assert.equal(readDrafts(ds,draftPrefix('another','w')).length,0)
 console.log('CRM V2.7 migration and recovery tests: OK')
+
+const {prepareAnalystImport,applyAnalystImport,analystCatalog}=await import('../src/lib/analystImport.js')
+const {approvedAnalysis}=await import('../tests/fixtures/analyst.js')
+const source=approvedAnalysis(),empty=blankState(),prepared=prepareAnalystImport(source,empty)
+assert.deepEqual(prepared.errors,[])
+assert.equal(Math.round(prepared.totals.oneOff*100),25000)
+assert.equal(Math.round(prepared.totals.mrr*100),12000)
+assert.equal(prepared.totals.mrrAfterPromotion,150)
+assert.ok(prepared.warnings.some(w=>w.includes('catálogo')))
+assert.throws(()=>applyAnalystImport(empty,source),/Confirme/)
+const imported=applyAnalystImport(empty,source,{confirmed:true})
+assert.equal(empty.opportunities.length,0)
+assert.equal(imported.state.companies.length,1)
+assert.equal(imported.state.opportunities[0].proposals[0].status,'Rascunho')
+assert.equal(imported.state.opportunities[0].proposals[0].recipient.name,source.contact.name)
+assert.throws(()=>applyAnalystImport(imported.state,source,{confirmed:true}),/export_id/)
+const next=applyAnalystImport(imported.state,approvedAnalysis('FICTICIO-002'),{confirmed:true,opportunityId:imported.opportunityId})
+assert.equal(next.state.companies.length,1);assert.equal(next.state.contacts.length,1);assert.equal(next.state.opportunities.length,1)
+assert.equal(next.state.opportunities[0].proposals.length,2)
+assert.throws(()=>applyAnalystImport(next.state,source,{confirmed:true}),/export_id/)
+const invalid=approvedAnalysis();invalid.prices.one_time.final_total=1
+assert.ok(prepareAnalystImport(invalid,empty).errors.length)
+const badId=approvedAnalysis();badId.services[0].service_id='INVENTADO'
+assert.ok(prepareAnalystImport(badId,empty).errors.some(e=>e.includes('não identificado')))
+const unapproved=approvedAnalysis();unapproved.analysis.status='draft'
+assert.ok(prepareAnalystImport(unapproved,empty).errors.some(e=>e.includes('aprovada')))
+const over=approvedAnalysis();over.services[0].final_price=0
+assert.ok(prepareAnalystImport(over,empty).errors.some(e=>e.includes('acima')))
+assert.ok(!('contacts' in analystCatalog(imported.state)))
+console.log('CRM V2.8.4 analyst import tests: OK')
