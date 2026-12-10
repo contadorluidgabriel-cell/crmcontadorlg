@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import {prepareAnalystImport,applyAnalystImport,analystCatalog,validNumericCnpj} from '../src/lib/analystImport.js'
 import {blankState} from '../src/lib/storage.js'
 import {proposalTotals} from '../src/lib/domain.js'
+import {validCnpj,normDoc} from '../src/lib/utils.js'
+import {matchesOpportunity} from '../src/lib/commercialView.js'
+import {inspectBackup} from '../src/lib/migration.js'
+import {getProposalTemplate,applyProposalTemplate,normalizeProposalTemplate} from '../src/lib/proposalTemplates.js'
 const clone=structuredClone
 const eq=(a,b)=>assert.equal(Math.round(a*100),Math.round(b*100))
 const line=(id,table,final=table,kind='one_time',q=1,type='permanent',months=0)=>({service_id:id,billing_type:kind,quantity:q,table_price:table,final_price:final,discount_type:type,discount_months:months})
@@ -66,4 +70,11 @@ run('CNPJ formatado e válido',()=>{const x=base();x.company.cnpj='11.222.333/00
 block('Desconto temporário em avulso',x=>{x.services[0].discount_type='temporary';x.services[0].discount_months=3},/temporário não se aplica/)
 block('Regime PF não libera serviço empresarial',x=>{x.company.tax_regime='Pessoa física';delete x.company.cnpj},/incompatível/)
 run('Preço de faixa contratual não gera falso alerta',()=>{const p=prepareAnalystImport(raw([line('SN_ALTERACAO',750)],'Simples Nacional'),blankState());assert.deepEqual(p.errors,[]);assert.ok(!p.warnings.some(w=>w.includes('Preço-base diferente')))})
+// Officially published example used only to verify the algorithm, never persisted.
+run('CNPJ alfanumérico oficial: cálculo e normalização',()=>{assert.ok(validCnpj('00.000.000/E08G-12'));assert.ok(validCnpj('00.000.000/e08g-12'));assert.equal(normDoc('00.000.000/e08g-12'),'00000000E08G12');assert.ok(!validCnpj('00.000.000/E08G-13'))})
+const alphaStem='12AB34560001',checkAlpha=(s,w)=>{const r=[...s].reduce((v,d,i)=>v+(d.charCodeAt(0)-48)*w[i],0)%11;return r<2?0:11-r},alphaFirst=checkAlpha(alphaStem,[5,4,3,2,9,8,7,6,5,4,3,2]),alpha=alphaStem+alphaFirst+checkAlpha(alphaStem+alphaFirst,[6,5,4,3,2,9,8,7,6,5,4,3,2])
+run('Importação alfanumérica preserva letras e busca',()=>{const x=base();x.company.cnpj=alpha.toLowerCase();const a=applyAnalystImport(blankState(),x,{confirmed:true}),o=a.state.opportunities[0];assert.equal(a.state.companies[0].doc,alpha);assert.equal(o.proposals[0].recipient.doc,alpha);assert.ok(matchesOpportunity(a.state,o,alpha.toLowerCase()));assert.ok(matchesOpportunity(a.state,o,alpha.slice(0,2)+'.'+alpha.slice(2,5)+'.'+alpha.slice(5,8)+'/'+alpha.slice(8,12)+'-'+alpha.slice(12)));const y=clone(x);y.export_id+='B';y.company.cnpj=alpha;const z=applyAnalystImport(a.state,y,{confirmed:true,opportunityId:a.opportunityId});assert.equal(z.state.companies.length,1);assert.equal(z.state.opportunities[0].proposals.length,2)})
+run('Backup detecta duplicata alfanumérica em caixa diferente',()=>{const s=blankState();s.companies=[{id:'a',doc:alpha},{id:'b',doc:alpha.toLowerCase()}];assert.throws(()=>inspectBackup(s),/CNPJ duplicado/)})
+run('Modelo preserva dados e valores',()=>{const x=base(),r=applyAnalystImport(blankState(),x,{confirmed:true}),p=r.state.opportunities[0].proposals[0],t=getProposalTemplate(r.state.settings,'MEI_ABERTURA'),next=applyProposalTemplate(p,t);assert.ok(next.scope.includes('formalização'));assert.deepEqual(next.items,p.items);assert.deepEqual(next.pricing,p.pricing);assert.deepEqual(next.recipient,p.recipient);assert.equal(next.notes,p.notes);assert.equal(next.status,p.status);assert.notEqual(p.scope,next.scope)})
+run('Personalização de modelo e validade inválida',()=>{const s=blankState(),t={scope:'Escopo próprio',notIncluded:'',deadline:'A combinar',payment:'PIX',validityDays:15};s.settings.proposalTemplates={MEI_ABERTURA:t};assert.deepEqual(getProposalTemplate(s.settings,'MEI_ABERTURA'),t);assert.throws(()=>normalizeProposalTemplate({...t,validityDays:91}),/Validade/)})
 const fails=rows.filter(r=>!r.pass);console.log('ANALYST_SIMULATIONS '+JSON.stringify({total:rows.length,passed:rows.length-fails.length,failed:fails.length,failures:fails}));assert.equal(fails.length,0)

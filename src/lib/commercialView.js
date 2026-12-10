@@ -13,7 +13,7 @@ export function matchesOpportunity(state,o,query){
  const c=getContact(state,o),co=getCompany(state,o)
  if([c?.name,c?.phone,c?.email,co?.name,co?.doc,serviceNames(o),o.stage,o.source].some(f=>searchText(f).includes(q)))return true
  if(/^[a-z0-9./\s-]+$/i.test(q)&&normDoc(q).length>=3&&normDoc(co?.doc).includes(normDoc(q)))return true
- if(/^\+?[\d()./\s-]+$/.test(q)&&normPhone(q).length>=3)return normPhone(c?.phone).includes(normPhone(q))
+ if(/^\+?[\d()./\s-]+$/.test(q)&&normPhone(q).length>=3)return String(c?.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,''))||normPhone(c?.phone).includes(normPhone(q))
  return false
 }
 export function proposalBucket(o,p,expiry=proposalExpiry(p)){

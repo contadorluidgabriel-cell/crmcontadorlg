@@ -28,7 +28,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const forecast=proposalFinancialView(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)})
 
   const availableTemplates=state.settings.services.filter(s=>getProposalTemplate(state.settings,s.id))
-  const applyTemplate=()=>{const template=getProposalTemplate(state.settings,templateId);if(!template)return;if((draft.scope||draft.notIncluded||draft.deadline||draft.payment!=='PIX')&&!window.confirm('Substituir somente escopo, exclusões, prazo, pagamento e validade? Os valores e dados do cliente serão mantidos.'))return;setDraft(v=>applyProposalTemplate(v,template));notify('Modelo aplicado ao rascunho. Revise antes de salvar.')}
+  const applyTemplate=()=>{const template=getProposalTemplate(state.settings,templateId);if(!template)return;if((draft.scope||draft.notIncluded||draft.deadline||draft.payment!=='PIX')&&!window.confirm('Substituir somente escopo, exclusões, prazo, pagamento e validade? Os valores e dados do cliente serão mantidos.'))return;setDraft(v=>({...applyProposalTemplate(v,template),status:'Rascunho'}));notify('Modelo aplicado ao rascunho. Revise antes de salvar.')}
   const addService=id=>{
     const service=state.settings.services.find(x=>x.id===id)
     if(!service||draft.items.some(i=>i.serviceId===id))return

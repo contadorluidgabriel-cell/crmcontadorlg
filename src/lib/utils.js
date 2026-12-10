@@ -10,6 +10,7 @@ export const normPhone = value => String(value||'').replace(/\D/g,'').replace(/^
 // Keep letters and leading zeros; remove only conventional formatting.
 export const normDoc = value => String(value??'').trim().toUpperCase().replace(/[./\s-]/g,'')
 export function validCnpj(value){
+ if(typeof value!=='string'||!/^[A-Za-z0-9./\s-]+$/.test(value))return false
  const doc=normDoc(value)
  if(!/^[A-Z0-9]{12}[0-9]{2}$/.test(doc)||/^([0-9])\1+$/.test(doc))return false
  const digit=(s,weights)=>{const rest=[...s].reduce((sum,d,i)=>sum+(d.charCodeAt(0)-48)*weights[i],0)%11;return rest<2?0:11-rest}
