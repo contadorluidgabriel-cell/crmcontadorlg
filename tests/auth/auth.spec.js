@@ -193,7 +193,7 @@ test('atualização remota não descarta formulário de cadastro aberto',async({
  await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Atualização disponível')
  await expect(page.getByLabel('Nome *',{exact:true})).toHaveValue('Digitando lead')
  expect(cloud.calls).toBe(0)
- await page.getByRole('button',{name:'Cancelar',exact:true}).click()
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Cancelar',exact:true}).click()
  await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Leads',exact:true}).click()
  await page.evaluate(()=>{document.activeElement?.blur();window.dispatchEvent(new Event('online'))})
  await expect(page.getByText('Contato remoto',{exact:true})).toBeVisible()

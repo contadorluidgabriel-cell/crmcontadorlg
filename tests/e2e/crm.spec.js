@@ -283,7 +283,7 @@ test('data inválida bloqueada e cancelamento não cria registro',async({page})=
  await expect(modal.getByRole('button',{name:'Registrar',exact:true})).toBeDisabled()
  await modal.getByLabel('Data do retorno',{exact:true}).fill('2020-01-01')
  await expect(modal.getByRole('button',{name:'Registrar',exact:true})).toBeDisabled()
- await modal.getByRole('button',{name:'Cancelar',exact:true}).click()
+ page.once('dialog',d=>d.accept());await modal.getByRole('button',{name:'Cancelar',exact:true}).click()
  expect((await saved(page)).activities).toHaveLength(0)
  expect((await saved(page)).opportunities[0].history.filter(h=>h.type==='contact')).toHaveLength(0)
  await drawer(page).getByRole('button',{name:'Registrar contato',exact:true}).click()
