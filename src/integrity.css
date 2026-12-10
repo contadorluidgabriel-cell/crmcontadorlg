@@ -34,3 +34,5 @@
 
 /* Product identity, separate from the office brand. */
 .brand-copy.mcd-brand strong{font-size:15px;letter-spacing:-.35px}.mcd-brand strong em{font-style:normal;color:#91b2ff}.brand-row:has(.mcd-brand){gap:8px}
+
+.daily-contact-count{display:grid;gap:3px;border:0;background:none;color:inherit;text-align:left;padding:0;cursor:pointer;font:inherit}.daily-contact-count:hover span{text-decoration:underline}.daily-contact-count strong{color:#925b10}.lead-return{margin-top:8px}.text-warning{color:#925b10}

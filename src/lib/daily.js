@@ -1,4 +1,4 @@
-import { activeOpportunity, getCurrentProposal, opportunityTotals } from './domain.js'
+import { activeOpportunity, getCurrentProposal, opportunityTotals, missingNextContact } from './domain.js'
 import { addDays } from './utils.js'
 
 // Date-only values represent local calendar days. Timestamps use the browser's timezone.
@@ -63,5 +63,6 @@ export function dailyCommercial(state,now=new Date()){
   production.proposals+=(o.proposals||[]).filter(p=>localDay(p.sentAt)===day).length
   if(o.wonAt&&localDay(o.wonAt)===day){const t=opportunityTotals(o);production.wins++;production.oneOff+=t.oneOff;production.mrr+=t.mrr}
  }
- return {day,groups,completed,pending,totalPending:GROUPS.reduce((sum,[k])=>sum+groups[k].length,0),production}
+ const withoutContact=active.filter(o=>missingNextContact(state,o))
+ return {day,groups,completed,pending,withoutContact,totalPending:GROUPS.reduce((sum,[k])=>sum+groups[k].length,0),production}
 }

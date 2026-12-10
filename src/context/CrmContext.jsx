@@ -36,6 +36,8 @@ export function CrmProvider({children,cloud=null}){
   })
 
   const createOpportunity=form=>{
+    if(!String(form.name||'').trim()){notify('Informe o nome do contato.','warning');return ''}
+    if(form.returnDate&&!validReturnDate(form.returnDate)){notify('Informe uma data de retorno válida.','warning');return ''}
     if((form.items||[]).some(i=>!validMoney(i.oneOff)||!validMoney(i.mrr))){notify('Informe valores válidos e não negativos.','warning');return ''}
     const createdId=uid('op')
     mutate(next=>{
@@ -53,11 +55,12 @@ export function CrmProvider({children,cloud=null}){
       let company=next.companies.find(c=>c.id===form.companyId)
       if(!company){const d=normDoc(form.doc);company=d?next.companies.find(c=>normDoc(c.doc)===d):null}
       if(!company){company={id:uid('co'),name:form.company||'',doc:form.doc||'',type:form.type||'Não informado',city:form.city||''};next.companies.unshift(company)}
-      const rawItems=(form.items||[]).length?form.items:[{serviceId:form.serviceId,name:form.serviceName,oneOff:Number(form.oneOff||0),mrr:Number(form.mrr||0)}]
+      const rawItems=Array.isArray(form.items)?form.items:[{serviceId:form.serviceId,name:form.serviceName,oneOff:Number(form.oneOff||0),mrr:Number(form.mrr||0)}]
       const items=rawItems.map(i=>({...i,tableOneOff:Number(i.tableOneOff??i.oneOff??0),tableMrr:Number(i.tableMrr??i.mrr??0),oneOff:Number(i.oneOff||0),mrr:Number(i.mrr||0)}))
       const opp={id:createdId,contactId:contact.id,companyId:company.id,stage:'Novo lead',temp:form.temp||'unclassified',source:form.source||contact.source||'Outro',primaryServiceId:form.primaryServiceId||items[0]?.serviceId||'',items,createdAt:todayStr(),updatedAt:todayStr(),stageEnteredAt:todayStr(),wonAt:'',wonSnapshot:null,lostAt:'',lostReason:'',lostNote:'',reactivationAt:'',diagnosis:{},proposals:[],history:[],note:form.note||''}
       event(opp,'created','Oportunidade criada')
       next.opportunities.unshift(opp)
+      if(form.returnDate)scheduleReturn(next,{opportunityId:createdId,date:form.returnDate,note:'Retorno agendado no cadastro'})
     })
     notify('Oportunidade criada.')
     return createdId
@@ -132,6 +135,7 @@ export function CrmProvider({children,cloud=null}){
   const markWon=id=>{
     const current=state.opportunities.find(x=>x.id===id)
     if(!current||terminalOpportunity(current)){notify('Esta oportunidade já está encerrada.','warning');return false}
+    if(!current.items?.length&&!getCurrentProposal(current)?.items?.length){notify('Defina os serviços e valores antes de fechar a venda.','warning');return false}
     mutate(next=>{
       const o=next.opportunities.find(x=>x.id===id);if(!o||terminalOpportunity(o))return
       const old=o.stage,p=getCurrentProposal(o)

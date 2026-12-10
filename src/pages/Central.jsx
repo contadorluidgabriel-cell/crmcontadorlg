@@ -14,16 +14,17 @@ export default function Central({openOpportunity,openActivity}){
  const [completing,setCompleting]=useState(null)
  const [contacting,setContacting]=useState(null)
  useEffect(()=>{const update=()=>setClock(new Date());const id=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(id);window.removeEventListener('focus',update)}},[])
- const daily=dailyCommercial(state,clock),{groups,completed,pending,totalPending,production,day}=daily
+ const daily=dailyCommercial(state,clock),{groups,completed,pending,totalPending,withoutContact,production,day}=daily
  const group=selected||GROUPS.find(([k])=>groups[k].length)?.[0]||GROUPS[0][0]
- const [,label,description]=GROUPS.find(([k])=>k===group)
- const entries=groups[group]
+ const contactGroup=group==='no-contact'
+ const [,label,description]=contactGroup?['no-contact','Sem próximo contato','Oportunidades abertas sem contato, retorno ou envio de proposta programado.']:GROUPS.find(([k])=>k===group)
+ const entries=contactGroup?withoutContact.map(opp=>({id:opp.id,opp})):groups[group]
  const total=completed+pending,pct=total?Math.round(completed/total*100):0
  return <div className="daily-commercial">
   <section className="panel daily-progress" aria-label="Atividades do dia">
     <div className="panel-body">
       <div className="between"><div><span className="eyebrow">{dateBR(day)}</span><h2>Seu dia comercial</h2></div><span className={`pill ${totalPending?'warning':'success'}`}>{totalPending?totalPending+' ações pendentes':'Sem pendências na agenda'}</span></div>
-      <div className="daily-progress-info"><div><strong data-testid="daily-completed">{completed}</strong><span>atividades concluídas hoje</span></div><div><strong data-testid="daily-pending">{pending}</strong><span>atividades pendentes até hoje</span></div></div>
+      <div className="daily-progress-info"><div><strong data-testid="daily-completed">{completed}</strong><span>atividades concluídas hoje</span></div><div><strong data-testid="daily-pending">{pending}</strong><span>atividades pendentes até hoje</span></div><div><button className="daily-contact-count" onClick={()=>setSelected('no-contact')}><strong>{withoutContact.length}</strong><span>sem próximo contato</span></button></div></div>
       {total>0&&<div role="progressbar" aria-label="Progresso das atividades" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="progress"><span style={{width:pct+'%'}}/></div>}
       <small>O progresso considera atividades registradas, não metas de vendas. Encerramentos automáticos não contam como produção.</small>
     </div>
@@ -31,6 +32,7 @@ export default function Central({openOpportunity,openActivity}){
   <div className="daily-workspace">
     <section className="panel"><header className="panel-head"><div><h2>Minha agenda comercial</h2><small>Selecione uma pendência para agir</small></div></header><div className="panel-body daily-queue">
       {GROUPS.map(([key,title])=><button type="button" className={'daily-queue-button'+(group===key?' selected':'')} key={key} onClick={()=>setSelected(key)} aria-pressed={group===key} aria-label={title+', '+groups[key].length+' pendências'}><span>{title}</span><b className={`pill ${groups[key].length?(key==='overdue'?'danger':'warning'):'neutral'}`}>{groups[key].length}</b></button>)}
+      <button className={'daily-queue-button'+(contactGroup?' selected':'')} aria-pressed={contactGroup} onClick={()=>setSelected('no-contact')} aria-label={'Sem próximo contato, '+withoutContact.length+' oportunidades'}><span>Sem próximo contato</span><b className={'pill '+(withoutContact.length?'warning':'neutral')}>{withoutContact.length}</b></button><small className="muted">Indicador transversal; não soma novamente as pendências.</small>
     </div></section>
     <section className="panel" aria-label="Pendências selecionadas"><header className="panel-head"><div><h2>{label}</h2><small>{description}</small></div><span className="pill neutral">{entries.length}</span></header><div className="panel-body list-stack">
       {entries.map(({id,opp,activity,proposal})=><article className="daily-item" key={id}>

@@ -48,6 +48,9 @@ export const pipelineOpportunity=opp=>!['Perdido','Adiado'].includes(opp.stage)
 export const terminalOpportunity=opp=>TERMINAL_STAGES.includes(opp.stage)
 export const canSetStage=(opp,target)=>ACTIVE_STAGES.includes(opp?.stage)&&ACTIVE_STAGES.includes(target)
 export const nextActivity=(state,oppId)=>state.activities.filter(a=>a.opportunityId===oppId&&!a.done).sort((a,b)=>`${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))[0]||null
+export const CONTACT_ACTIVITY_TYPES=['WhatsApp','Ligação','Reunião','Follow-up','Enviar proposta','Solicitar documento','Retornar cliente']
+export const nextContactActivity=(state,oppId)=>state.activities.filter(a=>a.opportunityId===oppId&&!a.done&&/^\d{4}-\d{2}-\d{2}$/.test(a.date||'')&&CONTACT_ACTIVITY_TYPES.includes(a.type)).sort((a,b)=>`${a.date}${a.time||''}`.localeCompare(`${b.date}${b.time||''}`))[0]||null
+export const missingNextContact=(state,opp)=>activeOpportunity(opp)&&!nextContactActivity(state,opp.id)
 export const isActivityOverdue=a=>!a.done&&(a.date<todayStr()||(a.date===todayStr()&&a.time&&a.time<new Date().toTimeString().slice(0,5)))
 
 export function createWonSnapshot(opp,proposal=getAcceptedProposal(opp)||getCurrentProposal(opp)){
