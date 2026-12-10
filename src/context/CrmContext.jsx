@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { backupBeforeImport, blankState, loadState, migrateLegacy, migrateV4ToV5, readCurrentState, saveState, SCHEMA_VERSION, STORAGE_KEY, PRE_IMPORT_BACKUP_KEY, validateState } from '../lib/storage.js'
 import { createSeed } from '../data/seed.js'
-import { addDays, clamp, normDoc, normEmail, normPhone, nowIso, todayStr, uid } from '../lib/utils.js'
+import { addDays, clamp, normDoc, normEmail, normPhone, nowIso, todayStr, uid, validOptionalDocument } from '../lib/utils.js'
 import { applyAnalystImport } from '../lib/analystImport.js'
 import { scheduleReturn,validReturnDate } from '../lib/followup.js'
 import { activeOpportunity, canSetStage, commercialPricing, createWonSnapshot, getCurrentProposal, proposalCode, terminalOpportunity, validMoney } from '../lib/domain.js'
@@ -40,6 +40,7 @@ export function CrmProvider({children,cloud=null}){
     if(!String(form.name||'').trim()){notify('Informe o nome do contato.','warning');return ''}
     if(form.returnDate&&!validReturnDate(form.returnDate)){notify('Informe uma data de retorno válida.','warning');return ''}
     if((form.items||[]).some(i=>!validMoney(i.oneOff)||!validMoney(i.mrr))){notify('Informe valores válidos e não negativos.','warning');return ''}
+    if(!form.companyId&&!validOptionalDocument(form.doc)){notify('CPF/CNPJ inválido. Confira o documento ou deixe em branco.','warning');return ''}
     const createdId=uid('op')
     mutate(next=>{
       let contact=next.contacts.find(c=>c.id===form.contactId)
@@ -55,7 +56,7 @@ export function CrmProvider({children,cloud=null}){
       }
       let company=next.companies.find(c=>c.id===form.companyId)
       if(!company){const d=normDoc(form.doc);company=d?next.companies.find(c=>normDoc(c.doc)===d):null}
-      if(!company){company={id:uid('co'),name:form.company||'',doc:form.doc||'',type:form.type||'Não informado',city:form.city||''};next.companies.unshift(company)}
+      if(!company){company={id:uid('co'),name:form.company||'',doc:normDoc(form.doc),type:form.type||'Não informado',city:form.city||''};next.companies.unshift(company)}
       const rawItems=Array.isArray(form.items)?form.items:[{serviceId:form.serviceId,name:form.serviceName,oneOff:Number(form.oneOff||0),mrr:Number(form.mrr||0)}]
       const items=rawItems.map(i=>({...i,tableOneOff:Number(i.tableOneOff??i.oneOff??0),tableMrr:Number(i.tableMrr??i.mrr??0),oneOff:Number(i.oneOff||0),mrr:Number(i.mrr||0)}))
       const opp={id:createdId,contactId:contact.id,companyId:company.id,stage:'Novo lead',temp:form.temp||'unclassified',source:form.source||contact.source||'Outro',primaryServiceId:form.primaryServiceId||items[0]?.serviceId||'',items,createdAt:todayStr(),updatedAt:todayStr(),stageEnteredAt:todayStr(),wonAt:'',wonSnapshot:null,lostAt:'',lostReason:'',lostNote:'',reactivationAt:'',diagnosis:{},proposals:[],history:[],note:form.note||''}
@@ -67,13 +68,21 @@ export function CrmProvider({children,cloud=null}){
     return createdId
   }
 
-  const updateContactCompany=(oppId,data)=>mutate(next=>{
+  const updateContactCompany=(oppId,data)=>{
+    const original=state.opportunities.find(o=>o.id===oppId),company=state.companies.find(c=>c.id===original?.companyId)
+    if(!original||!company)return false
+    const changed=normDoc(data.doc)!==normDoc(company.doc)
+    if(changed&&!validOptionalDocument(data.doc)){notify('CPF/CNPJ inválido. Confira o documento.','warning');return false}
+    const doc=changed?normDoc(data.doc):company.doc
+    if(changed&&doc&&state.companies.some(c=>c.id!==company.id&&normDoc(c.doc)===doc)){notify('Documento já cadastrado em outra empresa.','warning');return false}
+    mutate(next=>{
     const opp=next.opportunities.find(o=>o.id===oppId);if(!opp)return
     const c=next.contacts.find(x=>x.id===opp.contactId),co=next.companies.find(x=>x.id===opp.companyId)
     if(c)Object.assign(c,{name:data.name,phone:data.phone,email:data.email,city:data.city,source:data.source})
-    if(co)Object.assign(co,{name:data.company,doc:data.doc,type:data.type,city:data.city})
+    if(co)Object.assign(co,{name:data.company,doc,type:data.type,city:data.city})
     Object.assign(opp,{temp:data.temp,source:data.source,note:data.note,updatedAt:todayStr()});event(opp,'edit','Cadastro atualizado')
-  })
+    });return true
+  }
 
   const setStage=(id,stage)=>{
     const current=state.opportunities.find(x=>x.id===id)

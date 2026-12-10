@@ -578,6 +578,6 @@ test('Analista: CNPJ inválido e tipo de desconto desconhecido bloqueiam importa
  await open(page);await nav(page,'Propostas').click();await page.getByRole('button',{name:'Importar do Analista',exact:true}).click()
  const m=dialog(page,'Importar do Analista'),raw=approvedAnalysis();raw.company.cnpj='12345678000100';raw.services[2].discount_type='inventado';raw.services[2].discount_months=0
  await m.getByLabel('JSON aprovado').fill(JSON.stringify(raw));await m.getByRole('button',{name:'Conferir JSON'}).click()
- await expect(m).toContainText('CNPJ numérico inválido');await expect(m).toContainText('Tipo de desconto inválido')
+ await expect(m).toContainText('CNPJ inválido');await expect(m).toContainText('Tipo de desconto inválido')
  await m.getByRole('checkbox',{name:/Conferi o cliente/}).check();await expect(m.getByRole('button',{name:'Confirmar importação'})).toBeDisabled();expect((await saved(page)).opportunities.length).toBe(0)
 })

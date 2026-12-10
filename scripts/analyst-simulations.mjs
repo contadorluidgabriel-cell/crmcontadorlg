@@ -60,7 +60,7 @@ run('Catálogo exportado sem dados pessoais de leads',()=>{const x=base(),r=appl
 run('Dois prospects sem documento não compartilham cadastro',()=>{const a=raw([line('SN_ABERTURA',800)],'Simples Nacional'),b=raw([line('PF_IRPF',0)],'Pessoa física');a.company.cnpj='';b.company.cnpj='';const x=applyAnalystImport(blankState(),a,{confirmed:true}),y=applyAnalystImport(x.state,b,{confirmed:true});assert.equal(y.state.companies.length,2);assert.notEqual(y.state.opportunities[0].companyId,y.state.opportunities[1].companyId);assert.ok(y.state.companies.every(c=>c.doc===''))})
 run('Formalização MEI sem CNPJ',()=>{const x=raw([line('MEI_ABERTURA',100)]);delete x.company.cnpj;assert.equal(applyAnalystImport(blankState(),x,{confirmed:true}).state.companies[0].doc,'')})
 run('Três DASN por R$300',()=>{const p=prepareAnalystImport(raw([line('MEI_DASN',300,300,'one_time',3)]),blankState());assert.deepEqual(p.errors,[]);assert.ok(!p.warnings.some(w=>w.includes('Preço-base diferente')))})
-block('CNPJ alfanumérico não é truncado',x=>x.company.cnpj='AB123456000190',/alfanumérico/)
+block('CNPJ alfanumérico inválido não é truncado',x=>x.company.cnpj='AB123456000190',/CNPJ/)
 block('CNPJ com sequência repetida',x=>x.company.cnpj='11111111111111',/CNPJ/)
 run('CNPJ formatado e válido',()=>{const x=base();x.company.cnpj='11.222.333/0001-81';assert.ok(validNumericCnpj('11222333000181'));assert.deepEqual(prepareAnalystImport(x,blankState()).errors,[])})
 block('Desconto temporário em avulso',x=>{x.services[0].discount_type='temporary';x.services[0].discount_months=3},/temporário não se aplica/)

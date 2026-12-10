@@ -1,5 +1,5 @@
 import {activeOpportunity,getCompany,getContact,proposalExpiry,serviceNames,proposalTotals} from './domain.js'
-import {normDoc,todayStr} from './utils.js'
+import {normDoc,normPhone,todayStr} from './utils.js'
 export const SIMPLE_COLUMNS=[
  {label:'Novo lead',stages:['Novo lead'],target:'Novo lead'},
  {label:'Em atendimento',stages:['Contato','Qualificação','Diagnóstico'],target:'Contato'},
@@ -12,7 +12,8 @@ export function matchesOpportunity(state,o,query){
  const q=searchText(query);if(!q)return true
  const c=getContact(state,o),co=getCompany(state,o)
  if([c?.name,c?.phone,c?.email,co?.name,co?.doc,serviceNames(o),o.stage,o.source].some(f=>searchText(f).includes(q)))return true
- if(/^\+?[\d()./\s-]+$/.test(q)&&normDoc(q).length>=3){const digits=normDoc(q);return normDoc(co?.doc).includes(digits)||normDoc(c?.phone).includes(digits)}
+ if(/^[a-z0-9./\s-]+$/i.test(q)&&normDoc(q).length>=3&&normDoc(co?.doc).includes(normDoc(q)))return true
+ if(/^\+?[\d()./\s-]+$/.test(q)&&normPhone(q).length>=3)return normPhone(c?.phone).includes(normPhone(q))
  return false
 }
 export function proposalBucket(o,p,expiry=proposalExpiry(p)){

@@ -74,7 +74,7 @@ export default function NewOpportunityModal({open,onClose,onCreated,initialConta
       <div className="form-grid two">
         <label className="field"><span>E-mail</span><input value={form.email} onChange={e=>patch('email',e.target.value)}/></label>
         <label className="field"><span>Empresa</span><input disabled={!!companyId} value={form.company} onChange={e=>patch('company',e.target.value)}/></label>
-        <label className="field"><span>CPF/CNPJ</span><input disabled={!!companyId} value={form.doc} onChange={e=>patch('doc',e.target.value)}/></label>
+        <label className="field"><span>CPF/CNPJ</span><input autoCapitalize="characters" placeholder="Numérico ou alfanumérico" disabled={!!companyId} value={form.doc} onChange={e=>patch('doc',e.target.value)}/></label>
         <label className="field"><span>Cidade/UF</span><input value={form.city} onChange={e=>patch('city',e.target.value)} placeholder="Não informado"/></label>
         <label className="field"><span>Tipo</span><select value={form.type} onChange={e=>patch('type',e.target.value)}><option>Não informado</option><option>MEI</option><option>ME</option><option>PF</option><option>Outro</option></select></label>
         <label className="field"><span>Temperatura</span><select value={form.temp} onChange={e=>patch('temp',e.target.value)}><option value="unclassified">Não classificado</option><option value="hot">Quente</option><option value="warm">Morno</option><option value="cold">Frio</option></select></label>
