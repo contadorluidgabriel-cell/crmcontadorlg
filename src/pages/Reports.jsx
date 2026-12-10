@@ -1,7 +1,7 @@
 import React from 'react'
 import MetricCard from '../components/MetricCard.jsx'
 import { useCrm } from '../context/CrmContext.jsx'
-import { cohortData, funnelData, historicalLosses, periodLabel, reportData } from '../lib/domain.js'
+import { cohortData, funnelData, historicalLosses, opportunityTotals, periodLabel, reportData } from '../lib/domain.js'
 import { money } from '../lib/utils.js'
 
 export default function Reports(){
@@ -9,12 +9,14 @@ export default function Reports(){
  const r=reportData(state,uiPeriod),cohort=cohortData(state,uiPeriod),funnel=funnelData(state,uiPeriod)
  const max=Math.max(1,...Object.values(r.bySource).map(x=>x.leads))
  const period=periodLabel(uiPeriod)
+ const postPromotion=r.won.reduce((sum,o)=>{const t=opportunityTotals(o);return sum+(t.mrrAfterPromotion??t.mrr)},0)
  const monthly=reportData(state,'month')
  const losses=historicalLosses(state,uiPeriod),historicalReasons=losses.reduce((a,h)=>{a[h.reason]=(a[h.reason]||0)+1;return a},Object.create(null))
  return <>
   <div className="report-intro"><div><span className="eyebrow">Período global</span><h2>{period}</h2></div><p><b>Produção</b> usa a data real do fechamento/perda. <b>Coorte</b> acompanha os leads que entraram no período, mesmo que fechem depois.</p></div>
-  <div className="metrics-grid"><MetricCard label="Vendas fechadas" value={r.won.length} hint={`Fechadas em ${period.toLowerCase()}`}/><MetricCard label="Receita avulsa" value={money(r.revenue.oneOff)} hint="Data real do ganho"/><MetricCard label="Novo MRR" value={money(r.revenue.mrr)} hint="Data real do ganho"/><MetricCard label="Conversão da coorte" value={`${cohort.decisionConversion.toFixed(1)}%`} hint={`${cohort.won.length} ganhos em ${cohort.won.length+cohort.lost.length} decisões da coorte`}/></div>
+  <div className="metrics-grid"><MetricCard label="Vendas fechadas" value={r.won.length} hint={`Fechadas em ${period.toLowerCase()}`}/><MetricCard label="Receita avulsa" value={money(r.revenue.oneOff)} hint="Data real do ganho"/><MetricCard label="Novo MRR inicial" value={money(r.revenue.mrr)} hint="Mensalidade inicial contratada"/><MetricCard label="Conversão da coorte" value={`${cohort.decisionConversion.toFixed(1)}%`} hint={`${cohort.won.length} ganhos em ${cohort.won.length+cohort.lost.length} decisões da coorte`}/></div>
 
+  <section className="panel spaced"><header className="panel-head"><h2>Mensalidade das vendas conquistadas</h2></header><div className="panel-body production-grid"><div><span>MRR inicial</span><b>{money(r.revenue.mrr)}</b></div><div><span>MRR após promoções</span><b>{money(postPromotion)}</b></div></div><p className="muted panel-body">Valores contratados no período; não representam receita recebida nem previsão por mês de vigência.</p></section>
   <section className="panel spaced"><header className="panel-head"><h2>Metas do mês</h2></header><div className="panel-body production-grid">{[['Novos clientes',monthly.won.length,state.settings.goals.clients,false],['Nova receita mensal',monthly.revenue.mrr,state.settings.goals.mrr,true],['Receita avulsa',monthly.revenue.oneOff,state.settings.goals.oneOff,true]].map(([label,current,target,monetary])=><div key={label}><span>{label}</span><b>{monetary?money(current):current} / {monetary?money(target):target}</b><div className="progress"><span style={{width:(target>0?Math.min(100,current/target*100):0)+'%'}}/></div></div>)}</div></section>
   <div className="two-grid">
    <section className="panel"><header className="panel-head"><div><h2>Funil da coorte</h2><small>Leads que entraram em {period.toLowerCase()}</small></div></header><div className="panel-body funnel-list">{funnel.map((row,index)=><div className="funnel-row" key={row.stage}><div className="funnel-label"><span>{row.stage}</span><b>{row.count}</b></div><div className="funnel-track"><span style={{width:`${row.fromStart}%`}}/></div><small>{index===0?'100% da entrada':`${row.fromPrevious.toFixed(1)}% da etapa anterior · ${row.fromStart.toFixed(1)}% da entrada`}</small></div>)}</div></section>

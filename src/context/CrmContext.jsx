@@ -3,7 +3,7 @@ import { backupBeforeImport, blankState, loadState, migrateLegacy, migrateV4ToV5
 import { createSeed } from '../data/seed.js'
 import { addDays, clamp, normDoc, normEmail, normPhone, nowIso, todayStr, uid } from '../lib/utils.js'
 import { scheduleReturn,validReturnDate } from '../lib/followup.js'
-import { canSetStage, commercialPricing, createWonSnapshot, getCurrentProposal, proposalCode, terminalOpportunity, validMoney } from '../lib/domain.js'
+import { activeOpportunity, canSetStage, commercialPricing, createWonSnapshot, getCurrentProposal, proposalCode, terminalOpportunity, validMoney } from '../lib/domain.js'
 
 const CrmContext=createContext(null)
 
@@ -107,9 +107,11 @@ export function CrmProvider({children,cloud=null}){
       const current=getCurrentProposal(o),shouldVersion=forceVersion||(current&&current.status!=='Rascunho')
       const version=shouldVersion||!current?(current?.version||0)+1:current.version
       const code=current?.code||proposalCode(o.id)
-      const maxDiscount=Number(next.settings?.commercialRules?.maxDiscountPercent||40)
+      const maxDiscount=Number(next.settings?.commercialRules?.maxDiscountPercent??40)
       const pricing=commercialPricing(draft,maxDiscount)
+      const contact=next.contacts.find(c=>c.id===o.contactId),company=next.companies.find(c=>c.id===o.companyId)
       const record={
+        recipient:{name:contact?.name||'',phone:contact?.phone||'',email:contact?.email||'',company:company?.name||'',doc:company?.doc||'',type:company?.type||''},
         id:shouldVersion||!current?uid('pr'):current.id,version,code,status:draft.status||'Rascunho',
         items:structuredClone((draft.items||o.items).map(i=>({...i,tableOneOff:Number(i.tableOneOff??i.oneOff??0),tableMrr:Number(i.tableMrr??i.mrr??0),oneOff:Number(i.oneOff||0),mrr:Number(i.mrr||0)}))),
         pricing,payment:draft.payment||'',validity:draft.validity||addDays(todayStr(),7),notes:draft.notes||'',scope:draft.scope||'',notIncluded:draft.notIncluded||'',deadline:draft.deadline||'',clientNotes:draft.clientNotes||'',
@@ -118,7 +120,7 @@ export function CrmProvider({children,cloud=null}){
         acceptedAt:draft.status==='Aceita'?todayStr():'',
       }
       if(shouldVersion||!current)o.proposals.push(record);else o.proposals[o.proposals.findIndex(p=>p.id===current.id)]=record
-      o.items=structuredClone(record.items);o.primaryServiceId=o.primaryServiceId||record.items[0]?.serviceId||'';o.updatedAt=todayStr()
+      o.items=structuredClone(record.items);o.primaryServiceId=record.items.some(i=>i.serviceId===o.primaryServiceId)?o.primaryServiceId:record.items[0]?.serviceId||'';o.updatedAt=todayStr()
       if(record.status==='Aceita'){
         for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.completionKind='automatic';a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
         const old=o.stage;o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.wonSnapshot=createWonSnapshot(o,record)
@@ -150,6 +152,7 @@ export function CrmProvider({children,cloud=null}){
   const markLost=(id,reason,note,reactivationAt='')=>{
     const current=state.opportunities.find(x=>x.id===id)
     if(!current||terminalOpportunity(current)){notify('Esta oportunidade já está encerrada.','warning');return false}
+    if(!String(reason||'').trim()||(reactivationAt&&!validReturnDate(reactivationAt))){notify('Informe o motivo e uma data de reativação válida, se aplicável.','warning');return false}
     mutate(next=>{
       const o=next.opportunities.find(x=>x.id===id);if(!o||terminalOpportunity(o))return
       const old=o.stage;o.stage='Perdido';o.wonAt='';o.wonSnapshot=null;o.lostAt=todayStr();o.lostReason=reason;o.lostNote=note;o.reactivationAt=reactivationAt;o.stageEnteredAt=todayStr();o.updatedAt=todayStr()
@@ -160,6 +163,7 @@ export function CrmProvider({children,cloud=null}){
   }
 
   const defer=(id,date,note)=>{
+    if(!validReturnDate(date)){notify('Informe uma data de retorno válida.','warning');return false}
     const current=state.opportunities.find(x=>x.id===id)
     if(!current||terminalOpportunity(current)){notify('Esta oportunidade já está encerrada.','warning');return false}
     mutate(next=>{
@@ -182,7 +186,7 @@ export function CrmProvider({children,cloud=null}){
 
   const recordContact=(id,label,nextDate='',options={})=>{
     if(state.recovery?.blocked||!state.opportunities.some(o=>o.id===id)){notify('Não foi possível registrar o contato.','warning');return false}
-    if(nextDate&&!validReturnDate(nextDate)){notify('Informe uma data de retorno válida.','warning');return false}
+    if(nextDate&&(!validReturnDate(nextDate)||!state.opportunities.some(o=>o.id===id&&activeOpportunity(o)))){notify('Retorno exige oportunidade ativa e data válida.','warning');return false}
     mutate(next=>{
       const o=next.opportunities.find(x=>x.id===id);if(!o)return
       o.updatedAt=todayStr();event(o,'contact',String(label||'').trim()||'Contato registrado',options.channel?{channel:options.channel}:{})
@@ -192,10 +196,11 @@ export function CrmProvider({children,cloud=null}){
     return true
   }
 
-  const addActivity=data=>mutate(next=>next.activities.push({id:uid('act'),done:false,createdAt:nowIso(),completedAt:'',...data}))
-  const updateActivity=(id,data)=>mutate(next=>{const a=next.activities.find(x=>x.id===id);if(a)Object.assign(a,data)})
+  const validActivity=data=>state.opportunities.some(o=>o.id===data.opportunityId&&activeOpportunity(o))&&/^\d{4}-\d{2}-\d{2}$/.test(data.date||'')&&addDays(data.date,0)===data.date
+  const addActivity=data=>{if(!validActivity(data)){notify('Selecione uma oportunidade ativa e uma data válida.','warning');return false}mutate(next=>next.activities.push({...data,id:uid('act'),done:false,createdAt:nowIso(),completedAt:''}));return true}
+  const updateActivity=(id,data)=>{const a=state.activities.find(x=>x.id===id);if(!a||a.done||!validActivity({...a,...data})){notify('Somente atividades pendentes de oportunidades ativas podem ser editadas.','warning');return false}mutate(next=>{const a=next.activities.find(x=>x.id===id);if(a&&!a.done)Object.assign(a,data)});return true}
   const completeActivity=(id,nextDate='',nextType='Follow-up',result='')=>{
-    if(state.recovery?.blocked||!state.activities.some(a=>a.id===id&&!a.done)){notify('Atividade não está disponível para conclusão.','warning');return false}
+    if(state.recovery?.blocked||!state.activities.some(a=>a.id===id&&!a.done&&state.opportunities.some(o=>o.id===a.opportunityId&&activeOpportunity(o)))){notify('Atividade não está disponível para conclusão.','warning');return false}
     if(nextDate&&!validReturnDate(nextDate)){notify('Informe uma data de retorno válida.','warning');return false}
     mutate(next=>{
       const a=next.activities.find(x=>x.id===id);if(!a||a.done)return
@@ -208,7 +213,7 @@ export function CrmProvider({children,cloud=null}){
     })
     return true
   }
-  const deleteActivity=id=>mutate(next=>{next.activities=next.activities.filter(a=>a.id!==id)})
+  const deleteActivity=id=>{if(state.activities.some(a=>a.id===id&&a.done)){notify('Atividade concluída preservada no histórico.','warning');return false}mutate(next=>{next.activities=next.activities.filter(a=>a.id!==id)});return true}
 
   const updateSettings=patch=>mutate(next=>{next.settings={...next.settings,...patch}})
   const addService=data=>mutate(next=>next.settings.services.push({id:uid('svc'),...data}))

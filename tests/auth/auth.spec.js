@@ -193,8 +193,22 @@ test('atualização remota não descarta formulário de cadastro aberto',async({
  await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Atualização disponível')
  await expect(page.getByLabel('Nome *',{exact:true})).toHaveValue('Digitando lead')
  expect(cloud.calls).toBe(0)
- await page.getByRole('button',{name:'Cancelar',exact:true}).click()
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Cancelar',exact:true}).click()
  await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Leads',exact:true}).click()
  await page.evaluate(()=>{document.activeElement?.blur();window.dispatchEvent(new Event('online'))})
  await expect(page.getByText('Contato remoto',{exact:true})).toBeVisible()
+})
+
+test('verificação de gravação incerta permite tentar novamente só após confirmar revisão',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0,outage:true}
+ await openCloud(page,cloud);await editGoal(page,13)
+ await page.getByRole('button',{name:'Gravar na nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Gravação não confirmada')
+ cloud.outage=false
+ await page.getByRole('button',{name:'Verificar gravação anterior'}).click()
+ await expect(page.getByRole('button',{name:'Gravar na nuvem'})).toBeEnabled()
+ expect(cloud.state.revision).toBe(1)
+ await page.getByRole('button',{name:'Gravar na nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Dados e segurança',exact:true})).toContainText('Revisão atual: 2')
+ expect(cloud.state.settings.goals.clients).toBe(13)
 })

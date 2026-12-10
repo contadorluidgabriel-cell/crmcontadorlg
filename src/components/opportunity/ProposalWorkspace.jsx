@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Check, Printer, X } from 'lucide-react'
 import { commercialPricing, getCurrentProposal, proposalExpiry, proposalTotals } from '../../lib/domain.js'
 import { addDays, dateBR, money, todayStr } from '../../lib/utils.js'
@@ -8,14 +8,17 @@ import { printProposal } from '../../lib/proposalPrint.js'
 const defaultPricing=()=>({oneOffDiscountType:'amount',oneOffDiscountValue:0,mrrDiscountPercent:0,mrrDiscountType:'permanent',mrrDiscountMonths:0})
 const freshProposal=opp=>({status:'Rascunho',items:structuredClone(opp.items),pricing:defaultPricing(),payment:'PIX',validity:addDays(todayStr(),7),scope:'',notIncluded:'',deadline:'',clientNotes:'',notes:''})
 
-export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,notify}){
+export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,notify,onDirtyChange}){
   const current=getCurrentProposal(opp)
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
-  useEffect(()=>setDraft(current?structuredClone(current):freshProposal(opp)),[opp.id,current])
+  const baseline=JSON.stringify(current||freshProposal(opp))
+  // Reset on a real saved-version change, not on parent navigation renders.
+  useEffect(()=>setDraft(JSON.parse(baseline)),[opp.id,baseline])
   const maxDiscount=Number(state.settings?.commercialRules?.maxDiscountPercent??40)
-  const changed=!!current&&JSON.stringify(draft)!==JSON.stringify(current)
+  const changed=JSON.stringify(draft)!==baseline
   const printable=draft.items.length>0&&draft.items.every(i=>i.oneOff!==''&&i.mrr!==''&&Number.isFinite(Number(i.oneOff))&&Number.isFinite(Number(i.mrr))&&Number(i.oneOff)>=0&&Number(i.mrr)>=0)
   const locked=['Ganho','Perdido','Adiado'].includes(opp.stage)
+  useLayoutEffect(()=>{onDirtyChange?.(!locked&&changed);return()=>onDirtyChange?.(false)},[locked,changed,onDirtyChange])
   const totals=useMemo(()=>proposalTotals(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)}),[draft,locked,maxDiscount])
   const expiry=proposalExpiry(draft)
   const forecast=proposalFinancialView(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)})
@@ -33,7 +36,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   }
 
   const preview=()=>{if(!printable){notify('Selecione pelo menos um serviço e informe valores válidos.','warning');return}if(!printProposal(state,opp,{...draft,pricing:commercialPricing(draft,maxDiscount),version:current?.version||1,createdAt:current?.createdAt||todayStr()},{preview:true}))notify('Libere pop-ups para visualizar a proposta.','warning')}
-  return <div>
+  return <div data-unsaved={!locked&&changed?'true':undefined}>
     {!locked&&(!current||changed)&&<div className="notice warning"><b>{current?'Alterações ainda não salvas':'Nova proposta'}</b><br/>Revise a prévia antes de salvar. O PDF definitivo utiliza somente uma versão salva.</div>}
     {locked&&<div className="notice warning"><b>Proposta histórica bloqueada</b><br/>A oportunidade está {opp.stage.toLowerCase()}. Os valores foram preservados para não alterar a receita histórica. Para uma nova negociação, reative quando aplicável ou crie outra oportunidade.</div>}
     <div className="proposal-summary">
@@ -66,10 +69,10 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
         <label className="field"><span>Condição de pagamento</span><input value={draft.payment||''} onChange={e=>setDraft(v=>({...v,payment:e.target.value}))} placeholder="Ex.: 50% na entrada + saldo na conclusão"/></label>
       </div>
       <label className="field"><span>Observações ao cliente</span><textarea value={draft.clientNotes||''} onChange={e=>setDraft(v=>({...v,clientNotes:e.target.value}))} placeholder="Informações que devem aparecer no PDF."/></label>
-      <label className="field"><span>Observação interna</span><textarea value={draft.notes||''} onChange={e=>setDraft(v=>({...v,notes:e.target.value}))} placeholder="Não precisa constar na proposta enviada."/></label>
+      <label className="field" htmlFor="proposal-internal-notes"><span>Observação interna</span><textarea id="proposal-internal-notes" aria-label="Observação interna" name="proposal-internal-notes" value={draft.notes||''} onChange={e=>setDraft(v=>({...v,notes:e.target.value}))} placeholder="Não precisa constar na proposta enviada."/></label>
     </fieldset>
 
-    <div className="actions proposal-actions">{!locked&&<><button className="btn primary" disabled={!printable} onClick={()=>onSave(draft,false)}>Salvar proposta</button>{current&&<button className="btn" disabled={!printable} onClick={()=>onSave(draft,true)}>Criar nova versão</button>}</>}{!locked&&<button className="btn" disabled={!printable} onClick={preview}>Visualizar proposta</button>}<button className="btn" disabled={!current||(!locked&&changed)} onClick={print}><Printer/>PDF / imprimir</button>{!locked&&<><button className="btn" onClick={onWhatsApp}>WhatsApp</button><button className="btn success" disabled={!current||changed} onClick={onWon}><Check/>Marcar como ganho</button></>}</div>
+    <div className="actions proposal-actions">{!locked&&<><button className="btn primary" disabled={!printable} onClick={()=>onSave(draft,false)}>Salvar proposta</button>{current&&<button className="btn" disabled={!printable} onClick={()=>onSave(draft,true)}>Criar nova versão</button>}</>}{!locked&&<button className="btn" disabled={!printable} onClick={preview}>Visualizar proposta</button>}<button className="btn" disabled={!current||(!locked&&changed)} onClick={print}><Printer/>PDF / imprimir</button>{!locked&&<><button className="btn" disabled={changed||!current} onClick={onWhatsApp}>WhatsApp</button><button className="btn success" disabled={!current||changed} onClick={onWon}><Check/>Marcar como ganho</button></>}</div>
 
     {opp.proposals.length>0&&<><div className="section-heading"><h3>Histórico de versões</h3><p>Versões enviadas não desaparecem quando a negociação muda.</p></div><div className="version-list">{[...opp.proposals].sort((a,b)=>b.version-a.version).map(v=>{const t=proposalTotals(v);return <div className="version-row" key={v.id}><span><b>V{v.version} · {v.status}</b><small>{v.code||'Sem código'} · criada em {dateBR(v.createdAt)} · {v.items.map(i=>i.name).join(' + ')}</small></span><span>{money(t.oneOff)}<small>{money(t.mrr)}/mês</small></span><button className="btn small" onClick={()=>{if(!printProposal(state,opp,v))notify('Libere pop-ups para imprimir.','warning')}}>PDF V{v.version}</button></div>})}</div></>}
   </div>

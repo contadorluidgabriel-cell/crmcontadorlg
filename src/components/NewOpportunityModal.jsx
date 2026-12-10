@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import Modal from './Modal.jsx'
 import { useCrm } from '../context/CrmContext.jsx'
 import {resolveReturn} from '../lib/followup.js'
-import {todayStr} from '../lib/utils.js'
+import {todayStr,normPhone,normEmail} from '../lib/utils.js'
 
 const empty={name:'',phone:'',email:'',company:'',doc:'',city:'',type:'Não informado',source:'Não informado',temp:'unclassified',note:''}
 
@@ -27,7 +27,9 @@ export default function NewOpportunityModal({open,onClose,onCreated,initialConta
     setSelected(new Set());setPrices({})
   },[open,initialContact,state.settings.services])
 
-  const duplicate=useMemo(()=>open&&!initialContact?findContact(form):null,[open,form.phone,form.email,state.contacts,initialContact])
+  const matches=useMemo(()=>{if(!open||initialContact)return [];const p=normPhone(form.phone),e=normEmail(form.email);return state.contacts.filter(c=>(p&&normPhone(c.phone)===p)||(e&&normEmail(c.email)===e))},[open,form.phone,form.email,state.contacts,initialContact])
+  const duplicate=matches.length===1?matches[0]:null
+  const sameName=useMemo(()=>form.name.trim()?state.contacts.some(c=>c.name?.trim().toLocaleLowerCase('pt-BR')===form.name.trim().toLocaleLowerCase('pt-BR')&&!matches.includes(c)&&c.id!==initialContact?.id):false,[form.name,state.contacts,matches,initialContact])
   const patch=(k,v)=>setForm(f=>({...f,[k]:v}))
   const toggleService=s=>{
     setSelected(prev=>{const n=new Set(prev);n.has(s.id)?n.delete(s.id):n.add(s.id);return n})
@@ -40,6 +42,7 @@ export default function NewOpportunityModal({open,onClose,onCreated,initialConta
   }
   const submit=()=>{
     setFormError('')
+    if(matches.length>1){setFormError('Telefone e e-mail correspondem a contatos diferentes. Corrija os dados ou abra a oportunidade pelo contato correto.');return}
     if(!form.name.trim()&&!duplicate){setFormError('Informe o nome do contato.');return}
     const returnDate=resolveReturn(returnChoice,customDate)
     if(returnChoice!=='none'&&!returnDate){setFormError('Escolha uma data de retorno válida.');return}
@@ -54,7 +57,7 @@ export default function NewOpportunityModal({open,onClose,onCreated,initialConta
   const footer=<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={submit} disabled={!form.name.trim()&&!duplicate}>Salvar lead</button></>
 
   return <Modal open={open} onClose={onClose} title={initialContact?'Nova oportunidade':'Novo lead'} subtitle={advanced?'Cadastro comercial completo':'Cadastre o essencial agora e complete o restante depois.'} footer={footer} size={advanced?'lg':'md'}>
-    {duplicate&&<div className="notice warning"><b>Possível contato existente: {duplicate.name}</b><br/>Telefone ou e-mail coincidem. Escolha como tratar para evitar união silenciosa de pessoas diferentes.<div className="actions spaced"><button type="button" className={`btn small ${duplicateMode==='link'?'primary':''}`} onClick={()=>setDuplicateMode('link')}>Vincular ao existente</button><button type="button" className="btn small" onClick={()=>setDuplicateMode('new')}>Criar novo contato</button></div></div>}
+    {matches.length>1&&<div className="notice warning">Telefone e e-mail correspondem a mais de um contato. Confira os dados antes de salvar.</div>}{sameName&&<div className="notice warning">Já existe contato com este nome. Confira telefone e e-mail; nomes iguais não são unidos automaticamente.</div>}{duplicate&&<div className="notice warning"><b>Possível contato existente: {duplicate.name}</b><br/>Telefone ou e-mail coincidem. Escolha como tratar para evitar união silenciosa de pessoas diferentes.<div className="actions spaced"><button type="button" className={`btn small ${duplicateMode==='link'?'primary':''}`} onClick={()=>setDuplicateMode('link')}>Vincular ao existente</button><button type="button" className="btn small" onClick={()=>setDuplicateMode('new')}>Criar novo contato</button></div></div>}
 
     {initialContact&&companies.length>0&&<label className="field"><span>Empresa vinculada</span><select aria-label="Empresa vinculada" value={companyId} onChange={e=>{const co=companies.find(c=>c.id===e.target.value);setCompanyId(e.target.value);setForm(v=>({...v,company:co?.name||'',doc:co?.doc||'',type:co?.type||'Não informado'}))}}><option value="">Nova empresa ou sem empresa</option>{companies.map(co=><option key={co.id} value={co.id}>{co.name||co.doc}</option>)}</select></label>}
     <div className="quick-lead-grid">

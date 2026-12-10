@@ -22,6 +22,7 @@ export default function CloudSyncPreview({membership,userId,suspended=false,onEx
  }
  const refresh=async({prompt=true}={})=>{
   if(lock.current||suspended)return
+  if(prompt&&document.querySelector('[data-unsaved="true"]')&&!window.confirm('Há um formulário não salvo. Descartar sua edição para consultar a nuvem?'))return
   const old=pending.current,wasDirty=old&&base.current&&old.revision!==base.current.localRevision
   if(wasDirty&&prompt&&!window.confirm('Consultar a revisão mais recente? Seu rascunho será preservado separadamente; exporte uma cópia se necessário.'))return
   lock.current=true;setBusy(true);setError('')
@@ -84,6 +85,15 @@ export default function CloudSyncPreview({membership,userId,suspended=false,onEx
   const state={...row.state,revision:base.current.localRevision+1}
   recoveredKey.current=row.key;setIncoming(null);persist(state);pending.current=state;setDraft(state);setInitialOverride(state);setEpoch(x=>x+1)
  }
+ const verifyUncertain=async()=>{
+  if(lock.current||suspended||status!=='uncertain'||!base.current||!pending.current)return
+  lock.current=true;setBusy(true)
+  try{const result=await readCloud(authClient,wid);if(!mounted.current||result.status!=='ready')return
+   if(equivalentState(pending.current,result.state)){removeDraft(key);if(recoveredKey.current)removeDraft(recoveredKey.current);recoveredKey.current=null;setError('');applyReady(result)}
+   else if(result.revision===base.current.revision){setError('');setStatus('ready');setAuto(false)}
+   else{setStatus('conflict');setError('A nuvem contém outra revisão. Exporte seu rascunho antes de recarregar.')}
+  }catch(e){if(mounted.current)setError(e.message)}finally{lock.current=false;if(mounted.current)setBusy(false)}
+ }
  const listBackups=async()=>{if(membership.role!=='admin'||suspended)return;try{const {data,error}=await authClient.from('crm_revision_backups').select('revision,saved_at').eq('workspace_id',wid).order('revision',{ascending:false});if(error)throw error;setBackups(data||[])}catch{setError('Não foi possível consultar as cópias de revisão.')}}
  const exportRevision=async revision=>{if(membership.role!=='admin'||suspended)return;try{const {data,error}=await authClient.from('crm_revision_backups').select('payload').eq('workspace_id',wid).eq('revision',revision).maybeSingle();if(error||!data)throw Error();downloadBackup(data.payload,'crm-backup-revisao-'+revision+'.json')}catch{setError('Não foi possível exportar esta revisão.')}}
  if(status==='empty'&&loaded?.status==='empty')return <MigrationPanel membership={membership} suspended={suspended} onReady={applyReady} onExit={onExit}/>
@@ -92,14 +102,14 @@ export default function CloudSyncPreview({membership,userId,suspended=false,onEx
  const attention=['conflict','uncertain','error'].includes(status)
  const label=busy?'Sincronizando...':status==='conflict'?'Conflito de revisão':status==='uncertain'?'Gravação não confirmada':status==='error'?'Gravação recusada':dirty?'Alterações não sincronizadas':remotePending?'Atualização disponível':checkFailed?'Nuvem indisponível':'Dados sincronizados'
  const tone=attention?'danger':busy||dirty||remotePending||checkFailed?'pending':'synced'
- const controls={label,tone,attention,locked:appLocked,readonly,admin:membership.role==='admin',suspended,busy,auto,setAuto,dirty,error,storageError,remotePending,checkFailed,revision:loaded.revision,draft,savedDrafts,backups,save,refresh:()=>refresh(),listBackups,closeBackups:()=>setBackups(null),exportRevision,recover,
+ const controls={label,tone,attention,locked:appLocked,readonly,admin:membership.role==='admin',suspended,busy,auto,setAuto,dirty,error,storageError,remotePending,checkFailed,canVerify:status==='uncertain'&&!busy&&!suspended,verifyUncertain,revision:loaded.revision,draft,savedDrafts,backups,save,refresh:()=>refresh(),listBackups,closeBackups:()=>setBackups(null),exportRevision,recover,
  canSave:!busy&&!readonly&&!suspended&&dirty&&status==='ready',
  canRecover:row=>!dirty&&!busy&&!readonly&&!suspended&&row.expectedRevision===base.current?.revision&&status==='ready',
  exportBackup:()=>downloadBackup(loaded.state,'crm-backup-nuvem.json'),
  exportDraft:()=>downloadBackup(draft,'crm-rascunho-nuvem.json'),
  exportRecovered:row=>downloadBackup(row.state,'crm-rascunho-recuperado.json'),
  deleteDraft:row=>{if(window.confirm('Excluir esta cópia local de rascunho?')){removeDraft(row.key);updateDraftList()}},
- logout:()=>{if(lock.current||suspended)return;if(!dirty||window.confirm('Sair com alterações não sincronizadas? Exporte uma cópia antes de sair.'))onLogout()}
+ logout:()=>{if(lock.current||suspended)return;if(document.querySelector('[data-unsaved="true"]')&&!window.confirm('Sair e descartar alterações ainda não salvas no formulário?'))return;if(!dirty||window.confirm('Sair com alterações não sincronizadas? Exporte uma cópia antes de sair.'))onLogout()}
  }
  return <CloudControlsContext.Provider value={controls}>{readonly?<main className="auth-preview"><section className="auth-card"><h1>Modo consulta</h1><CloudStatus controls={controls} onOpen={()=>document.getElementById('viewer-cloud-settings')?.scrollIntoView()}/><CloudWarnings controls={controls} onOpen={()=>document.getElementById('viewer-cloud-settings')?.scrollIntoView()}/>{Object.entries(countRecords(loaded.state)).map(([k,v])=><div key={k}>{k}: {v}</div>)}<p>Sem permissão de edição.</p><div id="viewer-cloud-settings"><CloudDataPanel controls={controls}/></div></section></main>:<App key={epoch} cloud={{initialState:initialOverride||loaded.state,onChange,incoming}} view={view} onViewChange={setView}/>}</CloudControlsContext.Provider>
 }

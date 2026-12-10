@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { CrmProvider } from './context/CrmContext.jsx'
 import Shell from './components/Shell.jsx'
 import {useCloudControls} from './auth/CloudControls.jsx'
@@ -21,7 +21,8 @@ function CrmApp({externalView,onViewChange}){
   const [newLead,setNewLead]=useState({open:false,contact:null})
   const [drawer,setDrawer]=useState(null)
   const [activity,setActivity]=useState(null)
-  const openOpportunity=(id,tab='summary')=>setDrawer({id,tab})
+  useEffect(()=>{const warn=e=>{if(document.querySelector('[data-unsaved="true"]')){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[])
+  const openOpportunity=(id,tab='summary')=>{if(document.querySelector('.drawer [data-unsaved="true"]')&&!window.confirm('Descartar as alterações ainda não salvas?'))return;setDrawer({id,tab})}
   const openActivity=(opportunityId='',item=null)=>setActivity({opportunityId,item})
   const newForContact=contact=>setNewLead({open:true,contact})
   const pages={
@@ -39,7 +40,7 @@ function CrmApp({externalView,onViewChange}){
     <div hidden={Boolean(controls?.attention)}>
     <NewOpportunityModal open={newLead.open} initialContact={newLead.contact} onClose={()=>setNewLead({open:false,contact:null})} onCreated={openOpportunity}/>
     <ActivityModal open={!!activity} opportunityId={activity?.opportunityId} activity={activity?.item} onClose={()=>setActivity(null)}/>
-    {drawer&&<OpportunityDrawer id={drawer.id} initialTab={drawer.tab} onClose={()=>setDrawer(null)} openActivity={openActivity}/>}
+    {drawer&&<OpportunityDrawer key={drawer.id+':'+drawer.tab} id={drawer.id} initialTab={drawer.tab} onClose={()=>setDrawer(null)} openActivity={openActivity}/>}
     </div> 
   </Shell>
 }

@@ -38,3 +38,8 @@
 .daily-contact-count{display:grid;gap:3px;border:0;background:none;color:inherit;text-align:left;padding:0;cursor:pointer;font:inherit}.daily-contact-count:hover span{text-decoration:underline}.daily-contact-count strong{color:#925b10}.lead-return{margin-top:8px}.text-warning{color:#925b10}
 
 .proposal-validity-presets{margin-bottom:12px}
+
+/* Integrity: predictable focus and controls on narrow viewports. */
+.btn:focus-visible,.icon-button:focus-visible,.filter-chip:focus-visible,.sidebar-nav button:focus-visible,.tabs button:focus-visible{outline:2px solid #2456e8;outline-offset:2px}.btn:disabled,.icon-button:disabled{cursor:not-allowed;opacity:.5}.modal-body,.drawer-body{min-width:0;overflow-wrap:anywhere}.modal-foot{flex-wrap:wrap}.proposal-fieldset{min-width:0}.activity-row>.grow{min-width:0}.activity-row .actions{flex-wrap:wrap}@media(max-width:600px){.modal-foot .btn{flex:1 1 auto}.drawer-actions,.proposal-actions{flex-wrap:wrap}.drawer-actions .btn,.proposal-actions .btn{flex:1 1 auto}.activity-row{align-items:flex-start;flex-wrap:wrap}}
+
+.drawer-discard-confirm{position:sticky;top:0;z-index:5;margin:0 0 16px;padding:16px;background:#fff9eb;border:1px solid #e8c68b;border-radius:12px;box-shadow:0 4px 12px rgb(16 24 40 / 8%)}.drawer-discard-confirm h3{margin:0;font-size:16px}.drawer-discard-confirm p{margin:8px 0;font-size:13px}.drawer-discard-confirm .actions{flex-wrap:wrap}.drawer-body>[inert]{opacity:.7}
