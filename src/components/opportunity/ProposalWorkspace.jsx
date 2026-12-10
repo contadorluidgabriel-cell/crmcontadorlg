@@ -4,12 +4,14 @@ import { commercialPricing, getCurrentProposal, proposalExpiry, proposalTotals }
 import { addDays, dateBR, money, todayStr } from '../../lib/utils.js'
 import { proposalFinancialView } from '../../lib/commercialView.js'
 import { printProposal } from '../../lib/proposalPrint.js'
+import SaleConfirmation from '../SaleConfirmation.jsx'
 
 const defaultPricing=()=>({oneOffDiscountType:'amount',oneOffDiscountValue:0,mrrDiscountPercent:0,mrrDiscountType:'permanent',mrrDiscountMonths:0})
 const freshProposal=opp=>({status:'Rascunho',items:structuredClone(opp.items),pricing:defaultPricing(),payment:'PIX',validity:addDays(todayStr(),7),scope:'',notIncluded:'',deadline:'',clientNotes:'',notes:''})
 
 export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,notify,onDirtyChange}){
   const current=getCurrentProposal(opp)
+  const [closing,setClosing]=useState(null)
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
   const baseline=JSON.stringify(current||freshProposal(opp))
   // Reset on a real saved-version change, not on parent navigation renders.
@@ -35,6 +37,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
     if(!printProposal(state,opp,current))notify('O navegador bloqueou a abertura do PDF. Libere pop-ups e tente novamente.','warning')
   }
 
+  const requestSave=forceVersion=>{if(draft.status==='Aceita'){setClosing({draft:structuredClone(draft),forceVersion});return}onSave(draft,forceVersion)}
   const preview=()=>{if(!printable){notify('Selecione pelo menos um serviço e informe valores válidos.','warning');return}if(!printProposal(state,opp,{...draft,pricing:commercialPricing(draft,maxDiscount),version:current?.version||1,createdAt:current?.createdAt||todayStr()},{preview:true}))notify('Libere pop-ups para visualizar a proposta.','warning')}
   return <div data-unsaved={!locked&&changed?'true':undefined}>
     {!locked&&(!current||changed)&&<div className="notice warning"><b>{current?'Alterações ainda não salvas':'Nova proposta'}</b><br/>Revise a prévia antes de salvar. O PDF definitivo utiliza somente uma versão salva.</div>}
@@ -72,8 +75,9 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
       <label className="field" htmlFor="proposal-internal-notes"><span>Observação interna</span><textarea id="proposal-internal-notes" aria-label="Observação interna" name="proposal-internal-notes" value={draft.notes||''} onChange={e=>setDraft(v=>({...v,notes:e.target.value}))} placeholder="Não precisa constar na proposta enviada."/></label>
     </fieldset>
 
-    <div className="actions proposal-actions">{!locked&&<><button className="btn primary" disabled={!printable} onClick={()=>onSave(draft,false)}>Salvar proposta</button>{current&&<button className="btn" disabled={!printable} onClick={()=>onSave(draft,true)}>Criar nova versão</button>}</>}{!locked&&<button className="btn" disabled={!printable} onClick={preview}>Visualizar proposta</button>}<button className="btn" disabled={!current||(!locked&&changed)} onClick={print}><Printer/>PDF / imprimir</button>{!locked&&<><button className="btn" disabled={changed||!current} onClick={onWhatsApp}>WhatsApp</button><button className="btn success" disabled={!current||changed} onClick={onWon}><Check/>Marcar como ganho</button></>}</div>
+    <div className="actions proposal-actions">{!locked&&<><button className="btn primary" disabled={!printable} onClick={()=>requestSave(false)}>Salvar proposta</button>{current&&<button className="btn" disabled={!printable} onClick={()=>requestSave(true)}>Criar nova versão</button>}</>}{!locked&&<button className="btn" disabled={!printable} onClick={preview}>Visualizar proposta</button>}<button className="btn" disabled={!current||(!locked&&changed)} onClick={print}><Printer/>PDF / imprimir</button>{!locked&&<><button className="btn" disabled={changed||!current} onClick={onWhatsApp}>WhatsApp</button><button className="btn success" disabled={!current||changed} onClick={onWon}><Check/>Marcar como ganho</button></>}</div>
 
+    <SaleConfirmation open={!!closing} opp={opp} proposal={closing?{...closing.draft,pricing:commercialPricing(closing.draft,maxDiscount)}:undefined} onClose={()=>setClosing(null)} onConfirm={()=>{if(closing){onSave(closing.draft,closing.forceVersion);setClosing(null)}}}/>
     {opp.proposals.length>0&&<><div className="section-heading"><h3>Histórico de versões</h3><p>Versões enviadas não desaparecem quando a negociação muda.</p></div><div className="version-list">{[...opp.proposals].sort((a,b)=>b.version-a.version).map(v=>{const t=proposalTotals(v);return <div className="version-row" key={v.id}><span><b>V{v.version} · {v.status}</b><small>{v.code||'Sem código'} · criada em {dateBR(v.createdAt)} · {v.items.map(i=>i.name).join(' + ')}</small></span><span>{money(t.oneOff)}<small>{money(t.mrr)}/mês</small></span><button className="btn small" onClick={()=>{if(!printProposal(state,opp,v))notify('Libere pop-ups para imprimir.','warning')}}>PDF V{v.version}</button></div>})}</div></>}
   </div>
 }

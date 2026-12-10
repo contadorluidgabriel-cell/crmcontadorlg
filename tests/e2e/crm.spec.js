@@ -467,3 +467,57 @@ test('oportunidade adiada exibe atividades pausadas sem permitir novas',async({p
  await expect(page.getByText('Retorno E2E',{exact:true})).toBeVisible()
  await expect(page.getByRole('button',{name:'Concluir + próximo',exact:true})).toHaveCount(0)
 })
+
+
+test('aceitar proposta exige confirmação e registra fechamento único',async({page})=>{
+ await open(page);await lead(page)
+ await drawer(page).getByRole('button',{name:'Proposta',exact:true}).click()
+ await drawer(page).getByLabel('Status',{exact:true}).selectOption('Aceita')
+ await drawer(page).getByRole('button',{name:'Salvar proposta',exact:true}).click()
+ const confirm=dialog(page,'Confirmar fechamento')
+ await expect(confirm).toContainText('Avulso contratado')
+ await expect(confirm).toContainText('Mensalidade inicial')
+ await confirm.getByRole('button',{name:'Cancelar',exact:true}).click()
+ expect((await saved(page)).opportunities[0].stage).toBe('Novo lead')
+ await expect(drawer(page).getByLabel('Status',{exact:true})).toHaveValue('Aceita')
+ await drawer(page).getByRole('button',{name:'Salvar proposta',exact:true}).click()
+ await confirm.getByRole('button',{name:'Marcar como ganho',exact:true}).click()
+ await expect.poll(async()=> (await saved(page)).opportunities[0].stage).toBe('Ganho')
+ const o=(await saved(page)).opportunities[0];expect(o.history.filter(h=>h.type==='won')).toHaveLength(1);expect(o.wonSnapshot.oneOff).toBe(500);expect(o.wonSnapshot.mrr).toBe(250)
+})
+for(const width of [320,390,430]){
+ test.describe('mobile '+width+'px',()=>{
+  test.use({viewport:{width,height:844},isMobile:true,hasTouch:true})
+  test('agenda, navegação e páginas sem rolagem horizontal',async({page})=>{
+   await open(page)
+   const nav=page.getByRole('navigation',{name:'Navegação móvel'})
+   const fits=async()=>{await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)}
+   await expect(page.getByLabel('Categoria da agenda')).toBeVisible();await fits()
+   await nav.getByRole('button',{name:'Pipeline',exact:true}).click()
+   await expect(page.getByLabel('Etapa do pipeline')).toBeVisible();await fits()
+   await nav.getByRole('button',{name:'Leads',exact:true}).click();await fits()
+   await nav.getByRole('button',{name:'Atividades',exact:true}).click();await fits()
+   for(const name of ['Propostas','Reativação','Relatórios','Configurações']){
+    await nav.getByRole('button',{name:'Mais',exact:true}).click()
+    await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name,exact:true}).click()
+    await fits()
+   }
+  })
+ })
+}
+test.describe('negociação mobile',()=>{
+ test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+ test('lead, movimentação sem arrastar e proposta em cartão',async({page})=>{
+  await open(page);await lead(page);await closeDrawer(page)
+  const nav=page.getByRole('navigation',{name:'Navegação móvel'})
+  await nav.getByRole('button',{name:'Pipeline',exact:true}).click()
+  await page.getByLabel('Mover Cliente E2E',{exact:true}).selectOption('Qualificação')
+  await expect.poll(async()=> (await saved(page)).opportunities[0].stage).toBe('Qualificação')
+  await expect(page.getByLabel('Etapa do pipeline')).toHaveValue('Em atendimento')
+  await page.getByRole('button',{name:'Abrir',exact:true}).click();await proposal(page);await closeDrawer(page)
+  await nav.getByRole('button',{name:'Mais',exact:true}).click()
+  await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Propostas',exact:true}).click()
+  await expect(page.locator('.responsive-table td[data-label="Cliente"]')).toContainText('Cliente E2E')
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
+ })
+})
