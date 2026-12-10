@@ -15,7 +15,7 @@ export default function ImportAnalystModal({open,onClose,onImported}){
  const check=(value=input)=>{try{const p=prepareAnalystImport(value,state);setPreview(p);setContact(p.contact);const matches=findAnalystContacts(state,p.contact);setContactId(matches.length===1?matches[0].id:'');setTarget('');setChecked(false);setError('')}catch(e){setError(e.message);setPreview(null)}}
  const load=async file=>{if(!file)return;const seq=++reading.current;if(file.size>MAX_ANALYST_BYTES){setError('Arquivo acima de 200 KB.');return}try{const value=await file.text();if(seq!==reading.current)return;change(value);check(value)}catch(e){setError('Não foi possível ler o arquivo.')}}
  let current=null;try{if(preview)current=prepareAnalystImport(input,state)}catch{}
- const p=current,company=p&&state.companies.find(c=>normDoc(c.doc)===p.company.doc),duplicate=p&&importedAnalystId(state,p.exportId),matches=p?findAnalystContacts(state,contact):[]
+ const p=current,company=p?.company.doc?state.companies.find(c=>normDoc(c.doc)===p.company.doc):null,duplicate=p&&importedAnalystId(state,p.exportId),matches=p?findAnalystContacts(state,contact):[]
  const candidates=company?state.opportunities.filter(o=>o.companyId===company.id&&activeOpportunity(o)):[]
  const selected=candidates.find(o=>o.id===target)
  const ready=!!p&&!p.errors.length&&!duplicate&&checked&&(selected||contactId||contact.name.trim()&&!matches.length)
@@ -31,7 +31,7 @@ export default function ImportAnalystModal({open,onClose,onImported}){
   {p&&<div className="analyst-preview">
    {p.errors.length>0&&<div role="alert" className="notice warning"><b>Importação bloqueada</b>{p.errors.map(e=><p key={e}>{e}</p>)}</div>}
    {duplicate&&<div role="alert" className="notice warning">Este export_id já foi importado. <button className="btn small" onClick={()=>onImported(duplicate.id)}>Abrir oportunidade existente</button></div>}
-   <div className="setting-card"><h3>Empresa e contato</h3><b>{company?.name||p.company.name}</b><p>{p.company.doc} · {company?'CNPJ localizado; cadastro preservado':'Nova empresa'}</p>
+   <div className="setting-card"><h3>Empresa e contato</h3><b>{company?.name||p.company.name}</b><p>{p.company.doc||'Sem CNPJ'} · {company?'CNPJ localizado; cadastro preservado':!p.company.doc?'Novo cadastro individual; sem vínculo automático':'Nova empresa'}</p>
     {candidates.length>0&&<label className="field"><span>Oportunidade</span><select aria-label="Oportunidade de destino" value={target} onChange={e=>{setTarget(e.target.value);setChecked(false)}}><option value="">Criar nova oportunidade</option>{candidates.map(o=><option key={o.id} value={o.id}>{getContact(state,o)?.name} · {o.stage} · {o.items.map(i=>i.name).join(' + ')||'Sem serviço'}</option>)}</select></label>}
     {selected?<p>Será criada uma nova versão de proposta, preservando as anteriores e o contato vinculado.</p>:<><label className="field"><span>Vincular contato existente</span><select aria-label="Contato existente" value={contactId} onChange={e=>{setContactId(e.target.value);setChecked(false)}}><option value="">Cadastrar novo contato</option>{state.contacts.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone||c.email||'Sem contato'}</option>)}</select></label>
     {!contactId&&<div className="form-grid two">{[['name','Nome do responsável'],['phone','WhatsApp'],['email','E-mail']].map(([k,label])=><label key={k} className="field"><span>{label}</span><input aria-label={label} value={contact[k]} onChange={e=>{setContact(v=>({...v,[k]:e.target.value}));setChecked(false)}}/></label>)}</div>}
