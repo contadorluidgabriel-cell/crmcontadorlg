@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Check, Printer, X } from 'lucide-react'
 import { commercialPricing, getCurrentProposal, proposalExpiry, proposalTotals } from '../../lib/domain.js'
 import { addDays, dateBR, money, todayStr } from '../../lib/utils.js'
@@ -8,7 +8,7 @@ import { printProposal } from '../../lib/proposalPrint.js'
 const defaultPricing=()=>({oneOffDiscountType:'amount',oneOffDiscountValue:0,mrrDiscountPercent:0,mrrDiscountType:'permanent',mrrDiscountMonths:0})
 const freshProposal=opp=>({status:'Rascunho',items:structuredClone(opp.items),pricing:defaultPricing(),payment:'PIX',validity:addDays(todayStr(),7),scope:'',notIncluded:'',deadline:'',clientNotes:'',notes:''})
 
-export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,notify}){
+export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,notify,onDirtyChange}){
   const current=getCurrentProposal(opp)
   const [draft,setDraft]=useState(()=>current?structuredClone(current):freshProposal(opp))
   const baseline=JSON.stringify(current||freshProposal(opp))
@@ -17,6 +17,7 @@ export default function ProposalWorkspace({opp,state,onSave,onWhatsApp,onWon,not
   const changed=JSON.stringify(draft)!==baseline
   const printable=draft.items.length>0&&draft.items.every(i=>i.oneOff!==''&&i.mrr!==''&&Number.isFinite(Number(i.oneOff))&&Number.isFinite(Number(i.mrr))&&Number(i.oneOff)>=0&&Number(i.mrr)>=0)
   const locked=['Ganho','Perdido','Adiado'].includes(opp.stage)
+  useLayoutEffect(()=>{onDirtyChange?.(!locked&&changed);return()=>onDirtyChange?.(false)},[locked,changed,onDirtyChange])
   const totals=useMemo(()=>proposalTotals(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)}),[draft,locked,maxDiscount])
   const expiry=proposalExpiry(draft)
   const forecast=proposalFinancialView(locked?draft:{...draft,pricing:commercialPricing(draft,maxDiscount)})

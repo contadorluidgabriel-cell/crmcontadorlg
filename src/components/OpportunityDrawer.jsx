@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Plus, X } from 'lucide-react'
 import Modal from './Modal.jsx'
 import ContactModal from './ContactModal.jsx'
@@ -18,9 +18,11 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
   const [tab,setTab]=useState(initialTab)
   const [action,setAction]=useState(null)
   const [editOpen,setEditOpen]=useState(false)
-  const mayLeave=()=>!document.querySelector('.drawer [data-unsaved="true"]')||window.confirm('Descartar as alterações ainda não salvas?')
+  const dirtyEditor=useRef(false)
+  const setEditorDirty=React.useCallback(dirty=>{dirtyEditor.current=dirty},[])
+  const mayLeave=()=>!(dirtyEditor.current||document.querySelector('.drawer [data-unsaved="true"]'))||window.confirm('Descartar as alterações ainda não salvas?')
   const closeDrawer=()=>{if(mayLeave())onClose()}
-  const switchTab=key=>{if(key===tab||mayLeave())setTab(key)}
+  const switchTab=key=>{if(key===tab)return;if(mayLeave()){dirtyEditor.current=false;setTab(key)}}
   useEffect(()=>setTab(initialTab),[id,initialTab])
   if(!opp)return null
 
@@ -58,8 +60,8 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
         <div className="drawer-actions"><button className="btn primary" onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
         <div className="tabs">{tabs.map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>switchTab(key)}>{label}</button>)}</div>
         {tab==='summary'&&<OpportunitySummary opp={opp} contact={contact} company={company} score={score} changeStage={changeStage} onEdit={()=>setEditOpen(true)}/>} 
-        {tab==='diagnosis'&&<OpportunityDiagnosis opp={opp} onSave={data=>{if(saveDiagnosis(opp.id,data))notify('Diagnóstico salvo.')}}/>}
-        {tab==='proposal'&&<ProposalWorkspace opp={opp} state={state} notify={notify} onSave={(data,newVersion)=>{if(saveProposal(opp.id,data,newVersion))notify(newVersion?'Nova versão da proposta criada.':'Proposta salva.')}} onWhatsApp={openWhatsApp} onWon={()=>setAction('won')}/>} 
+        {tab==='diagnosis'&&<OpportunityDiagnosis opp={opp} onDirtyChange={setEditorDirty} onSave={data=>{if(saveDiagnosis(opp.id,data))notify('Diagnóstico salvo.')}}/>}
+        {tab==='proposal'&&<ProposalWorkspace opp={opp} state={state} onDirtyChange={setEditorDirty} notify={notify} onSave={(data,newVersion)=>{if(saveProposal(opp.id,data,newVersion))notify(newVersion?'Nova versão da proposta criada.':'Proposta salva.')}} onWhatsApp={openWhatsApp} onWon={()=>setAction('won')}/>} 
         {tab==='activities'&&<OpportunityActivities state={state} opp={opp} openActivity={openActivity}/>} 
         {tab==='history'&&<OpportunityHistory opp={opp}/>} 
       </div>

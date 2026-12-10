@@ -423,6 +423,7 @@ test('prévia de proposta distingue rascunho de PDF salvo e omite notas internas
 test('protege edição de proposta ao trocar aba e fechar drawer',async({page})=>{
  await open(page);await lead(page);await drawer(page).getByRole('button',{name:'Proposta',exact:true}).click()
  await drawer(page).getByLabel('Observação interna',{exact:true}).fill('Rascunho não salvo')
+ await expect(drawer(page).locator('[data-unsaved="true"]')).toHaveCount(1)
  page.once('dialog',d=>d.dismiss());await drawer(page).getByRole('button',{name:'Resumo',exact:true}).click()
  await expect(drawer(page).getByLabel('Observação interna',{exact:true})).toHaveValue('Rascunho não salvo')
  page.once('dialog',d=>d.accept());await drawer(page).getByRole('button',{name:'Resumo',exact:true}).click()
