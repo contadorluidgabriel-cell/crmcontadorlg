@@ -19,6 +19,8 @@ export default function Central({openOpportunity,openActivity}){
  const contactGroup=group==='no-contact'
  const [,label,description]=contactGroup?['no-contact','Sem próximo contato','Oportunidades abertas sem contato, retorno ou envio de proposta programado.']:GROUPS.find(([k])=>k===group)
  const entries=contactGroup?withoutContact.map(opp=>({id:opp.id,opp})):groups[group]
+ const [showAll,setShowAll]=useState(false)
+ useEffect(()=>setShowAll(false),[group])
  const total=completed+pending,pct=total?Math.round(completed/total*100):0
  return <div className="daily-commercial">
   <section className="panel daily-progress" aria-label="Atividades do dia">
@@ -31,11 +33,12 @@ export default function Central({openOpportunity,openActivity}){
   </section>
   <div className="daily-workspace">
     <section className="panel"><header className="panel-head"><div><h2>Minha agenda comercial</h2><small>Selecione uma pendência para agir</small></div></header><div className="panel-body daily-queue">
-      {GROUPS.map(([key,title])=><button type="button" className={'daily-queue-button'+(group===key?' selected':'')} key={key} onClick={()=>setSelected(key)} aria-pressed={group===key} aria-label={title+', '+groups[key].length+' pendências'}><span>{title}</span><b className={`pill ${groups[key].length?(key==='overdue'?'danger':'warning'):'neutral'}`}>{groups[key].length}</b></button>)}
-      <button className={'daily-queue-button'+(contactGroup?' selected':'')} aria-pressed={contactGroup} onClick={()=>setSelected('no-contact')} aria-label={'Sem próximo contato, '+withoutContact.length+' oportunidades'}><span>Sem próximo contato</span><b className={'pill '+(withoutContact.length?'warning':'neutral')}>{withoutContact.length}</b></button><small className="muted">Indicador transversal; não soma novamente as pendências.</small>
+      <label className="field daily-mobile-select"><span>Categoria da agenda</span><select aria-label="Categoria da agenda" value={group} onChange={e=>setSelected(e.target.value)}>{GROUPS.map(([key,title])=><option key={key} value={key}>{title} ({groups[key].length})</option>)}<option value="no-contact">Sem próximo contato ({withoutContact.length})</option></select></label>
+      <div className="daily-desktop-queue">{GROUPS.map(([key,title])=><button type="button" className={'daily-queue-button'+(group===key?' selected':'')} key={key} onClick={()=>setSelected(key)} aria-pressed={group===key} aria-label={title+', '+groups[key].length+' pendências'}><span>{title}</span><b className={`pill ${groups[key].length?(key==='overdue'?'danger':'warning'):'neutral'}`}>{groups[key].length}</b></button>)}
+      <button className={'daily-queue-button'+(contactGroup?' selected':'')} aria-pressed={contactGroup} onClick={()=>setSelected('no-contact')} aria-label={'Sem próximo contato, '+withoutContact.length+' oportunidades'}><span>Sem próximo contato</span><b className={'pill '+(withoutContact.length?'warning':'neutral')}>{withoutContact.length}</b></button><small className="muted">Sem próximo contato não soma novamente as pendências.</small></div>
     </div></section>
     <section className="panel" aria-label="Pendências selecionadas"><header className="panel-head"><div><h2>{label}</h2><small>{description}</small></div><span className="pill neutral">{entries.length}</span></header><div className="panel-body list-stack">
-      {entries.map(({id,opp,activity,proposal})=><article className="daily-item" key={id}>
+      {(showAll?entries:entries.slice(0,12)).map(({id,opp,activity,proposal})=><article className="daily-item" key={id}>
         <div className="between"><div className="grow"><b>{getContact(state,opp)?.name||'Contato'}</b><p>{getCompany(state,opp)?.name||'Sem empresa'} · {serviceNames(opp)}</p></div><span className="pill neutral">{opp.stage}</span></div>
         <p className="muted">{activity?`${activity.type} · ${dateBR(activity.date)} ${activity.time||''} · ${activity.priority||'Média'}`:group==='reactivation'?`Retorno previsto em ${dateBR(opp.reactivationAt)}`:proposal?`Proposta V${proposal.version} · ${proposal.status}${proposal.validity?' · Validade '+dateBR(proposal.validity):''}`:opportunityValueText(opp)}</p>
         {activity?.note&&<p>{activity.note}</p>}
@@ -44,6 +47,7 @@ export default function Central({openOpportunity,openActivity}){
           {(activity||group==='reactivation')&&<button className="btn small" onClick={()=>openOpportunity(opp.id)}>Abrir oportunidade</button>}
         </div>
       </article>)}
+      {entries.length>12&&<button className="btn" onClick={()=>setShowAll(v=>!v)}>{showAll?'Mostrar menos':'Mostrar todas as '+entries.length+' pendências'}</button>}
       {!entries.length&&<div className="empty">{totalPending?'Nenhuma pendência nesta categoria.':'Você não tem ações pendentes na agenda. Novos leads e retornos agendados aparecerão aqui.'}</div>}
     </div></section>
   </div>

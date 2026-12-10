@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Plus, X } from 'lucide-react'
 import Modal from './Modal.jsx'
+import SaleConfirmation from './SaleConfirmation.jsx'
 import ContactModal from './ContactModal.jsx'
 import OpportunitySummary from './opportunity/OpportunitySummary.jsx'
 import OpportunityDiagnosis from './opportunity/OpportunityDiagnosis.jsx'
@@ -60,7 +61,7 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
           <div><span className="eyebrow">Potencial</span><b>{money(totals.oneOff)}</b><small>{totals.mrr?`${money(totals.mrr)}/mês de MRR`:'Sem MRR'}</small></div>
         </div>
         <div className={`next-action prominent ${!next?'missing-action':''}`}><span>Próxima ação</span><b>{next?`${next.type} · ${dateBR(next.date)}${next.time?` às ${next.time}`:''}`:'Nenhuma atividade agendada'}</b>{next?.note&&<small>{next.note}</small>}{activeOpportunity(opp)&&!next&&<button className="link-btn compact" onClick={()=>openActivity(opp.id)}>Agendar próximo passo</button>}</div>
-        {missingNextContact(state,opp)&&<div className="notice warning"><b>Sem próximo contato agendado</b><div className="actions spaced"><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button></div></div>}
+        {missingNextContact(state,opp)&&next&&<div className="notice warning"><b>Sem próximo contato agendado</b><div className="actions spaced"><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button></div></div>}
         <div className="drawer-actions"><button className="btn primary" onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
         <div className="tabs">{tabs.map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>switchTab(key)}>{label}</button>)}</div>
         {tab==='summary'&&<OpportunitySummary opp={opp} contact={contact} company={company} score={score} changeStage={changeStage} onEdit={()=>setEditOpen(true)}/>} 
@@ -101,7 +102,7 @@ function ActionModal({action,setAction,opp,contact,markWon,markLost,defer,notify
   useEffect(()=>{setReason('');setNote('');setDate(action==='defer'?addDays(todayStr(),30):'')},[action])
   if(!action)return null
   const kind=typeof action==='object'?action.type:action
-  if(kind==='won')return <Modal open onClose={()=>setAction(null)} title="Confirmar fechamento" footer={<><button className="btn" onClick={()=>setAction(null)}>Cancelar</button><button className="btn success" onClick={()=>{if(markWon(opp.id)){notify('Venda marcada como ganha.');setAction(null)}}}>Marcar como ganho</button></>}><div className="notice success"><b>{contact?.name}</b><br/>{serviceNames(opp)} será registrado como venda fechada. Receita avulsa e MRR usarão a data de hoje.</div></Modal>
+  if(kind==='won')return <SaleConfirmation open opp={opp} contact={contact} onClose={()=>setAction(null)} onConfirm={()=>{if(markWon(opp.id)){notify('Venda marcada como ganha.');setAction(null)}}}/>
   if(kind==='lost')return <Modal open onClose={()=>setAction(null)} title="Marcar como perdida" footer={<><button className="btn" onClick={()=>setAction(null)}>Cancelar</button><button className="btn danger" onClick={()=>{if(!reason)return;if(markLost(opp.id,reason,note,date)){notify('Oportunidade marcada como perdida.');setAction(null)}}}>Confirmar perda</button></>}><label className="field"><span>Motivo</span><select aria-label="Motivo" value={reason} onChange={e=>setReason(e.target.value)}><option value="">Selecione...</option>{['Preço','Não respondeu','Concorrente','Adiou','Sem orçamento','Resolveu sozinho','Sem urgência','Fora do público-alvo','Outro'].map(x=><option key={x}>{x}</option>)}</select></label><label className="field"><span>Observação</span><textarea value={note} onChange={e=>setNote(e.target.value)}/></label><label className="field"><span>Tentar reativar em (opcional)</span><input type="date" min={todayStr()} value={date} onChange={e=>setDate(e.target.value)}/></label></Modal>
   if(kind==='defer')return <Modal open onClose={()=>setAction(null)} title="Adiar oportunidade" footer={<><button className="btn" onClick={()=>setAction(null)}>Cancelar</button><button className="btn primary" onClick={()=>{if(!date)return;if(defer(opp.id,date,note)){notify('Retorno agendado.');setAction(null)}}}>Adiar</button></>}><label className="field"><span>Retomar em</span><input type="date" min={todayStr()} value={date} onChange={e=>setDate(e.target.value)}/></label><label className="field"><span>Motivo / contexto</span><textarea value={note} onChange={e=>setNote(e.target.value)}/></label></Modal>
   if(kind==='contact'||kind==='whatsapp')return <ContactModal key={opp.id+'-'+kind} opportunityId={opp.id} onClose={()=>setAction(null)} whatsappText={kind==='whatsapp'?action.text:null}/>

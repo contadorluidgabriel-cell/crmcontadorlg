@@ -98,6 +98,12 @@ export function CrmProvider({children,cloud=null}){
     return true
   }
 
+  const finishSale=(next,o,p,label)=>{
+    const old=o.stage;if(p){p.status='Aceita';p.acceptedAt=todayStr()}
+    o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.updatedAt=todayStr();o.wonSnapshot=createWonSnapshot(o,p)
+    for(const a of next.activities)if(a.opportunityId===o.id&&!a.done){a.done=true;a.completedAt=nowIso();a.completionKind='automatic';a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
+    event(o,'won',label,{fromStage:old,toStage:'Ganho',proposalVersion:p?.version||0})
+  }
   const saveProposal=(id,draft,forceVersion=false)=>{
     const currentOpp=state.opportunities.find(x=>x.id===id)
     if(!currentOpp||terminalOpportunity(currentOpp)){notify('Oportunidade encerrada. A proposta histórica foi bloqueada para preservar os valores fechados.','warning');return false}
@@ -122,9 +128,7 @@ export function CrmProvider({children,cloud=null}){
       if(shouldVersion||!current)o.proposals.push(record);else o.proposals[o.proposals.findIndex(p=>p.id===current.id)]=record
       o.items=structuredClone(record.items);o.primaryServiceId=record.items.some(i=>i.serviceId===o.primaryServiceId)?o.primaryServiceId:record.items[0]?.serviceId||'';o.updatedAt=todayStr()
       if(record.status==='Aceita'){
-        for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.completionKind='automatic';a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
-        const old=o.stage;o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.wonSnapshot=createWonSnapshot(o,record)
-        event(o,'won','Venda fechada pela proposta aceita',{fromStage:old,toStage:'Ganho',proposalVersion:record.version})
+        finishSale(next,o,record,'Venda fechada pela proposta aceita')
       }else{
         if(['Novo lead','Contato','Qualificação','Diagnóstico'].includes(o.stage)){const old=o.stage;o.stage='Proposta';o.stageEnteredAt=todayStr();event(o,'stage',`Etapa alterada: ${old} → Proposta`,{fromStage:old,toStage:'Proposta'})}
         if(record.status==='Negociação'&&o.stage!=='Negociação'){const old=o.stage;o.stage='Negociação';o.stageEnteredAt=todayStr();event(o,'stage',`Etapa alterada: ${old} → Negociação`,{fromStage:old,toStage:'Negociação'})}
@@ -137,14 +141,10 @@ export function CrmProvider({children,cloud=null}){
   const markWon=id=>{
     const current=state.opportunities.find(x=>x.id===id)
     if(!current||terminalOpportunity(current)){notify('Esta oportunidade já está encerrada.','warning');return false}
-    if(!current.items?.length&&!getCurrentProposal(current)?.items?.length){notify('Defina os serviços e valores antes de fechar a venda.','warning');return false}
+    if(!(getCurrentProposal(current)?.items??current.items)?.length||(getCurrentProposal(current)?.items??current.items).some(i=>!validMoney(i.oneOff)||!validMoney(i.mrr))){notify('Defina os serviços e valores antes de fechar a venda.','warning');return false}
     mutate(next=>{
       const o=next.opportunities.find(x=>x.id===id);if(!o||terminalOpportunity(o))return
-      const old=o.stage,p=getCurrentProposal(o)
-      if(p){p.status='Aceita';p.acceptedAt=todayStr()}
-      o.stage='Ganho';o.wonAt=todayStr();o.lostAt='';o.lostReason='';o.lostNote='';o.reactivationAt='';o.stageEnteredAt=todayStr();o.updatedAt=todayStr();o.wonSnapshot=createWonSnapshot(o,p)
-      for(const a of next.activities)if(a.opportunityId===id&&!a.done){a.done=true;a.completedAt=nowIso();a.completionKind='automatic';a.note=[a.note,'Encerrada automaticamente: venda ganha'].filter(Boolean).join(' · ')}
-      event(o,'won','Venda fechada',{fromStage:old,toStage:'Ganho',proposalVersion:p?.version||0})
+      finishSale(next,o,getCurrentProposal(o),'Venda fechada')
     })
     return true
   }
