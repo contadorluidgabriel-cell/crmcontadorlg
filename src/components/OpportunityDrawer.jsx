@@ -20,9 +20,11 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
   const [editOpen,setEditOpen]=useState(false)
   const dirtyEditor=useRef(false)
   const setEditorDirty=React.useCallback(dirty=>{dirtyEditor.current=dirty},[])
-  const mayLeave=()=>!(dirtyEditor.current||document.querySelector('.drawer [data-unsaved="true"]'))||window.confirm('Descartar as alterações ainda não salvas?')
-  const closeDrawer=()=>{if(mayLeave())onClose()}
-  const switchTab=key=>{if(key===tab)return;if(mayLeave()){dirtyEditor.current=false;setTab(key)}}
+  const [leaveTarget,setLeaveTarget]=useState(null)
+  const applyLeave=target=>{dirtyEditor.current=false;setLeaveTarget(null);if(target==='close')onClose();else setTab(target)}
+  const requestLeave=target=>{if(dirtyEditor.current||document.querySelector('.drawer [data-unsaved="true"]'))setLeaveTarget(target);else applyLeave(target)}
+  const closeDrawer=()=>requestLeave('close')
+  const switchTab=key=>{if(key!==tab)requestLeave(key)}
   useEffect(()=>setTab(initialTab),[id,initialTab])
   if(!opp)return null
 
@@ -75,6 +77,7 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
       if(linked&&!window.confirm('Este cadastro é compartilhado com '+linked+' outra(s) oportunidade(s). Aplicar a alteração aos dados vinculados?'))return false
       updateContactCompany(opp.id,data);setEditOpen(false);notify('Cadastro atualizado.');return true
     }}/>
+    <Modal open={Boolean(leaveTarget)} title="Alterações não salvas" onClose={()=>setLeaveTarget(null)} footer={<><button className="btn" onClick={()=>setLeaveTarget(null)}>Continuar editando</button><button className="btn danger" onClick={()=>applyLeave(leaveTarget)}>Descartar alterações</button></>}><p>As alterações deste formulário ainda não foram salvas. Deseja descartá-las?</p></Modal>
     <ActionModal action={action} setAction={setAction} opp={opp} contact={contact} markWon={markWon} markLost={markLost} defer={defer} notify={notify}/>
   </>
 }
