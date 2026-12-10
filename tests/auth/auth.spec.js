@@ -1,3 +1,4 @@
+import {encryptPortableBackup} from '../../src/lib/portableBackup.js'
 import {approvedAnalysis} from '../fixtures/analyst.js'
 import {test,expect} from '@playwright/test'
 import {blankState} from '../../src/lib/storage.js'
@@ -260,4 +261,25 @@ test('Backup externo criptografado exporta, verifica e não altera revisão',asy
  await page.getByRole('button',{name:'Verificar backup externo'}).click()
  await expect(page.getByText('Backup autenticado e validado.',{exact:false})).toBeVisible()
  expect(cloud.calls).toBe(0);expect(cloud.state.revision).toBe(1)
+})
+
+test('Recuperação de backup criptografado inicializa apenas workspace vazio confirmado',async({page})=>{
+ const original={...blankState(),revision:12,contacts:[{id:'c',name:'Cliente fictício recuperação',phone:'',email:''}]},password='Senha forte de teste 123!'
+ const envelope=await encryptPortableBackup(original,password),cloud={enabled:true,state:null,calls:0}
+ await openCloud(page,cloud)
+ await expect(page.getByRole('heading',{name:'Primeiro acesso · Migrar dados'})).toBeVisible()
+ await page.locator('input[type=file]').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(envelope))})
+ await page.getByLabel('Senha do backup',{exact:true}).fill('Senha incorreta 123!')
+ await page.getByRole('button',{name:'Descriptografar e conferir'}).click()
+ await expect(page.getByRole('alert')).toContainText('Senha incorreta')
+ expect(cloud.calls).toBe(0)
+ await page.getByLabel('Senha do backup',{exact:true}).fill(password)
+ await page.getByRole('button',{name:'Descriptografar e conferir'}).click()
+ await expect(page.getByRole('button',{name:'Migrar para a nuvem'})).toBeDisabled()
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Baixar backup original'}).click()
+ expect((await dl).suggestedFilename()).toBe('mcd-backup-criptografado-original.json')
+ await page.getByRole('checkbox',{name:'Confirmei o arquivo baixado e quero inicializar esta base em nuvem.'}).check()
+ await page.getByRole('button',{name:'Migrar para a nuvem'}).click()
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Dados sincronizados')
+ expect(cloud.state.contacts[0].name).toBe(original.contacts[0].name);expect(cloud.state.revision).toBe(1);expect(cloud.calls).toBe(1)
 })
