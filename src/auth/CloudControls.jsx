@@ -1,0 +1,21 @@
+import React from 'react'
+export const CloudControlsContext=React.createContext(null)
+export const useCloudControls=()=>React.useContext(CloudControlsContext)
+export function CloudStatus({controls,onOpen}){
+ if(!controls)return null
+ const {label,tone}=controls
+ return <div role="region" aria-label="Sincronização em nuvem" className="cloud-status"><button type="button" className={'cloud-status-trigger '+tone} onClick={onOpen} title="Abrir Dados e segurança"><span aria-hidden="true" className="cloud-status-dot"/><span role="status">{label}</span></button></div>
+}
+export function CloudWarnings({controls,onOpen}){
+ if(!controls||(!controls.error&&!controls.storageError&&!controls.savedDrafts.length&&!controls.attention))return null
+ return <div className="cloud-attention" role={controls.attention||controls.storageError?'alert':'region'} aria-label="Atenção à sincronização"><div><strong>{controls.attention?controls.label:controls.storageError?'Proteção do rascunho':controls.error?'Aviso da nuvem':'Rascunhos disponíveis'}</strong><p>{controls.error||controls.storageError||(controls.savedDrafts.length?'Há alterações recuperáveis neste navegador. Consulte Dados e segurança.':'Consulte os controles da nuvem para continuar.')}</p>{controls.error&&controls.storageError&&<p>{controls.storageError}</p>}</div><button className="btn small" onClick={onOpen}>Dados e segurança</button></div>
+}
+export function CloudDataPanel({controls:c}){
+ if(!c)return null
+ return <section className="setting-card cloud-data-panel" aria-label="Dados e segurança"><div className="between"><h2>Dados e segurança</h2><span className={'cloud-data-state '+c.tone}>{c.label}</span></div><p className="muted">Seus dados comerciais são armazenados na nuvem. Exporte cópias externas regularmente.</p>
+ <div className="cloud-data-group"><h3>Sincronização</h3>{!c.readonly&&<label className="migration-check"><input type="checkbox" checked={c.auto} disabled={c.busy||c.suspended} onChange={e=>c.setAuto(e.target.checked)}/>Gravação automática</label>}<div className="actions"><button className="btn primary" disabled={!c.canSave} onClick={c.save}>Gravar na nuvem</button><button className="btn" disabled={c.busy||c.suspended} onClick={c.refresh}>Recarregar da nuvem</button></div><small className="muted">Revisão atual: {c.revision}</small></div>
+ <div className="cloud-data-group"><h3>Backups</h3><p className="muted">As cópias do servidor ficam no mesmo banco. A restauração integral exige validação para evitar sobrescritas.</p><div className="actions"><button className="btn" onClick={c.exportBackup}>Exportar backup</button>{c.draft&&<button className="btn" onClick={c.exportDraft}>Exportar rascunho</button>}{c.admin&&<button className="btn" disabled={c.suspended} onClick={c.listBackups}>Versões de backup</button>}</div>
+ {c.backups&&<div className="cloud-recovery"><div className="between"><b>Cópias automáticas no servidor</b><button className="btn small" onClick={c.closeBackups}>Fechar</button></div><p>Primeira importação e dez revisões recentes.</p>{!c.backups.length&&<p>Nenhuma cópia disponível.</p>}{c.backups.map(b=><div className="actions" key={b.revision}><span>Revisão {b.revision} · {new Date(b.saved_at).toLocaleString('pt-BR')}</span><button className="btn small" disabled={c.suspended} onClick={()=>c.exportRevision(b.revision)}>Baixar JSON</button></div>)}</div>}</div>
+ <div className="cloud-data-group"><h3>Recuperação de rascunhos</h3>{!c.savedDrafts.length?<p className="muted">Nenhum rascunho pendente de recuperação.</p>:<div className="cloud-recovery"><b>Rascunhos recuperáveis neste navegador</b><p>Um rascunho de outra revisão não é aplicado automaticamente.</p>{c.savedDrafts.map(row=><div className="actions" key={row.key}><span>{new Date(row.savedAt).toLocaleString('pt-BR')} · revisão {row.expectedRevision}</span><button className="btn small" disabled={!c.canRecover(row)} onClick={()=>c.recover(row)}>Recuperar</button><button className="btn small" onClick={()=>c.exportRecovered(row)}>Exportar</button><button className="btn small danger" disabled={c.busy||c.suspended} onClick={()=>c.deleteDraft(row)}>Excluir cópia</button></div>)}</div>}</div>
+ <div className="cloud-data-group"><h3>Sessão</h3><button className="btn" disabled={c.busy||c.suspended} onClick={c.logout}>Sair da conta</button></div></section>
+}

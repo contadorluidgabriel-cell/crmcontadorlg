@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { CrmProvider } from './context/CrmContext.jsx'
 import Shell from './components/Shell.jsx'
+import {useCloudControls} from './auth/CloudControls.jsx'
 import NewOpportunityModal from './components/NewOpportunityModal.jsx'
 import ActivityModal from './components/ActivityModal.jsx'
 import OpportunityDrawer from './components/OpportunityDrawer.jsx'
@@ -13,8 +14,10 @@ import Proposals from './pages/Proposals.jsx'
 import Reports from './pages/Reports.jsx'
 import Settings from './pages/Settings.jsx'
 
-function CrmApp(){
-  const [view,setView]=useState('central')
+function CrmApp({externalView,onViewChange}){
+  const controls=useCloudControls()
+  const [localView,setLocalView]=useState('central')
+  const view=externalView??localView,setView=onViewChange||setLocalView
   const [newLead,setNewLead]=useState({open:false,contact:null})
   const [drawer,setDrawer]=useState(null)
   const [activity,setActivity]=useState(null)
@@ -33,10 +36,12 @@ function CrmApp(){
   }
   return <Shell view={view} setView={setView} onNew={()=>setNewLead({open:true,contact:null})} openOpportunity={openOpportunity}>
     {pages[view]}
+    <div hidden={Boolean(controls?.attention)}>
     <NewOpportunityModal open={newLead.open} initialContact={newLead.contact} onClose={()=>setNewLead({open:false,contact:null})} onCreated={openOpportunity}/>
     <ActivityModal open={!!activity} opportunityId={activity?.opportunityId} activity={activity?.item} onClose={()=>setActivity(null)}/>
-    {drawer&&<OpportunityDrawer id={drawer.id} initialTab={drawer.tab} onClose={()=>setDrawer(null)} openActivity={openActivity}/>} 
+    {drawer&&<OpportunityDrawer id={drawer.id} initialTab={drawer.tab} onClose={()=>setDrawer(null)} openActivity={openActivity}/>}
+    </div> 
   </Shell>
 }
 
-export default function App({cloud=null}){return <CrmProvider cloud={cloud}><CrmApp/></CrmProvider>}
+export default function App({cloud=null,view,onViewChange}){return <CrmProvider cloud={cloud}><CrmApp externalView={view} onViewChange={onViewChange}/></CrmProvider>}
