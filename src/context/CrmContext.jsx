@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { backupBeforeImport, blankState, loadState, migrateLegacy, migrateV4ToV5, readCurrentState, saveState, SCHEMA_VERSION, STORAGE_KEY, PRE_IMPORT_BACKUP_KEY, validateState } from '../lib/storage.js'
 import { createSeed } from '../data/seed.js'
 import { addDays, clamp, normDoc, normEmail, normPhone, nowIso, todayStr, uid } from '../lib/utils.js'
@@ -9,6 +9,7 @@ const CrmContext=createContext(null)
 
 export function CrmProvider({children,cloud=null}){
   const [state,setState]=useState(()=>cloud?structuredClone(cloud.initialState):loadState())
+  useLayoutEffect(()=>{if(cloud?.incoming)setState(structuredClone(cloud.incoming.state))},[cloud?.incoming])
   const [uiPeriod,setUiPeriod]=useState('month')
   const [toast,setToast]=useState(null)
   useEffect(()=>{if(cloud){cloud.onChange(state);return}try{saveState(state)}catch(e){setToast({id:Date.now(),message:'Não foi possível gravar os dados. Exporte um backup antes de fechar.',type:'danger'})}},[state])

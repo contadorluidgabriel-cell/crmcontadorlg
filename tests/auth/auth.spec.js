@@ -3,7 +3,7 @@ import {blankState} from '../../src/lib/storage.js'
 const uid='22222222-2222-4222-8222-222222222222'
 const user={id:uid,aud:'authenticated',role:'authenticated',email:'teste@example.test',app_metadata:{provider:'email'},user_metadata:{role:'admin'},created_at:'2026-01-01T00:00:00Z'}
 const jwt=()=>[Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url'),Buffer.from(JSON.stringify({sub:uid,role:'authenticated',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'signature'].join('.')
-async function stub(page,{member=true,invalid=false,unavailable=false,userUnavailable=false,cloud=null}={}){
+async function stub(page,{member=true,invalid=false,unavailable=false,userUnavailable=false,cloud=null,multiple=false}={}){
  await page.route('https://auth-preview.example.test/**',async route=>{
   const url=new URL(route.request().url()),path=url.pathname
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS','content-type':'application/json'}
@@ -11,7 +11,7 @@ async function stub(page,{member=true,invalid=false,unavailable=false,userUnavai
   if(path.endsWith('/token'))return route.fulfill({status:invalid?400:200,headers,json:invalid?{error:'invalid_grant',msg:'Invalid login credentials'}:{access_token:jwt(),refresh_token:'fake-refresh',expires_in:3600,token_type:'bearer',user}})
   if(path.endsWith('/user'))return route.fulfill({status:userUnavailable?503:200,headers,json:userUnavailable?{message:'unavailable'}:user})
   if(path.endsWith('/logout'))return route.fulfill({status:204,headers})
-  if(path.endsWith('/crm_members'))return route.fulfill({status:(typeof unavailable==='function'?unavailable():unavailable)?503:200,headers,json:(typeof unavailable==='function'?unavailable():unavailable)?{message:'unavailable'}:member?[{workspace_id:'33333333-3333-4333-8333-333333333333',role:'admin',crm_workspaces:{name:'Escritório teste'}}]:[]})
+  if(path.endsWith('/crm_members'))return route.fulfill({status:(typeof unavailable==='function'?unavailable():unavailable)?503:200,headers,json:(typeof unavailable==='function'?unavailable():unavailable)?{message:'unavailable'}:member?[{workspace_id:'33333333-3333-4333-8333-333333333333',role:'admin',crm_workspaces:{name:'Escritório teste'}},...(multiple?[{workspace_id:'44444444-4444-4444-8444-444444444444',role:'admin',crm_workspaces:{name:'Outro escritório'}}]:[])]:[]})
   if(path.endsWith('/crm_workspaces'))return route.fulfill({status:200,headers,json:[{id:'33333333-3333-4333-8333-333333333333',name:'Escritório teste',sync_enabled:Boolean(cloud?.enabled)}]})
   if(path.endsWith('/crm_sync_state'))return route.fulfill({status:200,headers,json:cloud?.state?[{revision:cloud.state.revision,payload:cloud.state,updated_at:'2026-12-09T12:00:00Z'}]:[]})
   if(path.endsWith('/crm_revision_backups'))return route.fulfill({status:200,headers,json:url.searchParams.has('revision')?[{payload:cloud.state}]:[{revision:1,saved_at:'2026-12-09T12:00:00Z'}]})
@@ -21,12 +21,12 @@ async function stub(page,{member=true,invalid=false,unavailable=false,userUnavai
 }
 async function login(page){await page.goto('/');await page.getByLabel('E-mail',{exact:true}).fill('teste@example.test');await page.getByLabel('Senha',{exact:true}).fill('fake-password');await page.getByRole('button',{name:'Entrar',exact:true}).click()}
 test('sem sessão mostra somente login e não lê base comercial local',async({page})=>{await page.addInitScript(()=>localStorage.setItem('crm_luid_gabriel_v22','{"contacts":[{"name":"DADO PRIVADO"}]}'));await page.goto('/');await expect(page.getByRole('heading',{name:'Entrar no CRM'})).toBeVisible();await expect(page.getByText('DADO PRIVADO')).toHaveCount(0);await expect(page.getByRole('navigation')).toHaveCount(0)})
-test('membro autorizado, recarga e saída local',async({page})=>{await stub(page);await login(page);await expect(page.getByRole('heading',{name:'Acesso autorizado'})).toBeVisible();await expect(page.getByText('Escritório teste')).toBeVisible();await page.reload();await expect(page.getByRole('heading',{name:'Acesso autorizado'})).toBeVisible();await page.getByRole('button',{name:'Sair desta sessão'}).click();await expect(page.getByRole('heading',{name:'Entrar no CRM'})).toBeVisible()})
+test('membro autorizado, recarga e saída local',async({page})=>{await stub(page,{multiple:true});await login(page);await expect(page.getByRole('heading',{name:'Acesso autorizado'})).toBeVisible();await expect(page.getByText('Escritório teste')).toBeVisible();await page.reload();await expect(page.getByRole('heading',{name:'Acesso autorizado'})).toBeVisible();await page.getByRole('button',{name:'Sair desta sessão'}).click();await expect(page.getByRole('heading',{name:'Entrar no CRM'})).toBeVisible()})
 test('autenticado sem vínculo não obtém acesso mesmo com user_metadata admin',async({page})=>{await stub(page,{member:false});await login(page);await expect(page.getByRole('heading',{name:'Acesso não autorizado'})).toBeVisible();await expect(page.getByText('Escritório teste')).toHaveCount(0)})
 test('senha incorreta não autentica',async({page})=>{await stub(page,{invalid:true});await login(page);await expect(page.getByRole('alert')).toContainText('Não foi possível entrar');await expect(page.getByRole('heading',{name:'Entrar no CRM'})).toBeVisible()})
 test('falha de consulta de autorização bloqueia acesso e permite nova tentativa',async({page})=>{
  let unavailable=true
- await stub(page,{unavailable:()=>unavailable});await login(page)
+ await stub(page,{unavailable:()=>unavailable,multiple:true});await login(page)
  await expect(page.getByRole('heading',{name:'Autorização indisponível'})).toBeVisible({timeout:7000})
  await expect(page.getByRole('heading',{name:'Acesso autorizado'})).toHaveCount(0)
  await expect(page.getByText('Escritório teste')).toHaveCount(0)
@@ -42,8 +42,8 @@ test('servidor de identidade indisponível não concede autorização',async({pa
 
 async function openCloud(page,cloud){
  await stub(page,{cloud});await login(page)
- await page.getByRole('button',{name:'Abrir CRM em nuvem'}).click()
 }
+
 async function openData(page){await page.getByRole('region',{name:'Sincronização em nuvem'}).getByRole('button').click();await expect(page.getByRole('region',{name:'Dados e segurança',exact:true})).toBeVisible()}
 async function editGoal(page,value,{manual=true}={}){
  await openData(page)
@@ -127,7 +127,6 @@ test('rascunho persiste após recarga e só recupera com a mesma revisão',async
  await openCloud(page,cloud);await editGoal(page,18)
  await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('crm_cloud_draft_v1:')).length)).toBe(1)
  page.on('dialog',d=>d.accept());await page.reload()
- await page.getByRole('button',{name:'Abrir CRM em nuvem'}).click()
  await openData(page)
  await expect(page.getByText('Rascunhos recuperáveis neste navegador')).toBeVisible()
  await page.getByRole('checkbox',{name:'Gravação automática'}).uncheck()
@@ -170,4 +169,32 @@ test('status compacto e configurações funcionam em tela móvel',async({page})=
  await openData(page)
  await expect(page.getByRole('button',{name:'Versões de backup'})).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
+})
+
+test('um escritório entra direto e atualização remota preserva a página atual',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud)
+ await expect(page.getByRole('heading',{name:'Meu Dia Comercial',exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Abrir CRM em nuvem'})).toHaveCount(0)
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Leads',exact:true}).click()
+ cloud.state={...cloud.state,revision:2,contacts:[{id:'c-remote',name:'Contato remoto',phone:'',email:''}]}
+ await page.evaluate(()=>{document.activeElement?.blur();window.dispatchEvent(new Event('online'))})
+ await expect(page.getByText('Contato remoto',{exact:true})).toBeVisible({timeout:10000})
+ await expect(page.getByRole('heading',{name:'Leads',exact:true})).toBeVisible()
+ expect(cloud.calls).toBe(0)
+})
+test('atualização remota não descarta formulário de cadastro aberto',async({page})=>{
+ const cloud={enabled:true,state:{...blankState(),revision:1},calls:0}
+ await openCloud(page,cloud)
+ await page.getByRole('button',{name:'Novo lead',exact:true}).click()
+ await page.getByLabel('Nome *',{exact:true}).fill('Digitando lead')
+ cloud.state={...cloud.state,revision:2,contacts:[{id:'c-remote',name:'Contato remoto'}]}
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+ await expect(page.getByRole('region',{name:'Sincronização em nuvem'})).toContainText('Atualização disponível')
+ await expect(page.getByLabel('Nome *',{exact:true})).toHaveValue('Digitando lead')
+ expect(cloud.calls).toBe(0)
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click()
+ await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Leads',exact:true}).click()
+ await page.evaluate(()=>{document.activeElement?.blur();window.dispatchEvent(new Event('online'))})
+ await expect(page.getByText('Contato remoto',{exact:true})).toBeVisible()
 })

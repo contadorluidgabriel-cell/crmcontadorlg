@@ -36,3 +36,13 @@ export async function saveCloud(client,workspaceId,expectedRevision,state){
  validateState(data.state)
  return data
 }
+
+// Poll only the revision, rather than downloading the entire CRM at each check.
+export async function readCloudRevision(client,workspaceId){
+ const {data,error}=await client.from('crm_sync_state').select('revision').eq('workspace_id',workspaceId).abortSignal(AbortSignal.timeout(8000)).maybeSingle()
+ if(error)throw fail('unavailable','Não foi possível consultar a revisão.')
+ if(!data)return null
+ const rev=Number(data.revision)
+ if(!Number.isSafeInteger(rev)||rev<1)throw fail('invalid','Revisão inválida.')
+ return rev
+}
