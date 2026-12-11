@@ -32,6 +32,8 @@ Deno.serve(async req=>{
   const {error}=await client.from('crm_lead_inbox').insert(row)
   // Mesmo resultado para repeticoes; nunca sobrescreve consentimento nem contato.
   if(error&&error.code!=='23505')return reply(503,{code:'UNAVAILABLE'})
-  return reply(200,{status:'accepted',mode:'test'})
+  const {data:processed,error:processError}=await client.rpc('crm_lead_test_process',{p_workspace:workspace,p_actor:auth.user.id,p_case:input.caseId})
+  if(processError||!['processed','educational'].includes(processed?.status))return reply(503,{code:'PROCESSING_PENDING',mode:'test'})
+  return reply(200,{status:processed.status,repeated:processed.repeated===true,mode:'test'})
  }catch{return reply(503,{code:'UNAVAILABLE'})}
 })
