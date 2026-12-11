@@ -94,6 +94,24 @@ export default function CloudSyncPreview({membership,userId,suspended=false,onEx
    else{setStatus('conflict');setError('A nuvem contém outra revisão. Exporte seu rascunho antes de recarregar.')}
   }catch(e){if(mounted.current)setError(e.message)}finally{lock.current=false;if(mounted.current)setBusy(false)}
  }
+ // Administrative lead actions share the cloud lock and preserve unsaved drafts.
+ const leadAdmin=async(action,params={})=>{
+  if(membership.role!=='admin'||suspended)throw Error('Acesso não autorizado.')
+  const mutation=['import','revoke'].includes(action)
+  if(mutation&&(lock.current||busy||dirty||status!=='ready'||remotePending||checkFailed||document.querySelector('[data-unsaved="true"]')))throw Error('Sincronize as alterações antes de continuar.')
+  if(mutation){lock.current=true;setBusy(true)}
+  try{
+   const {data,error}=await authClient.functions.invoke('crm-lead-admin',{body:{...params,action,workspaceId:wid,...(action==='import'?{expectedRevision:base.current.revision}:{})}})
+   if(error)throw Error('Não foi possível confirmar a operação. Recarregue a fila e confira a situação antes de tentar novamente.')
+   if(mutation&&['imported','handled'].includes(data?.status)){
+    const result=await readCloud(authClient,wid)
+    if(result.status!=='ready')throw Error('Operação registrada; recarregue a nuvem antes de continuar.')
+    if(mounted.current)applyReady(result)
+   }
+   return data
+  }catch(e){if(mutation&&mounted.current){setStatus('uncertain');setError(e.message)}throw e}
+  finally{if(mutation){lock.current=false;if(mounted.current)setBusy(false)}}
+ }
  const listBackups=async()=>{if(membership.role!=='admin'||suspended)return;try{const {data,error}=await authClient.from('crm_revision_backups').select('revision,saved_at').eq('workspace_id',wid).order('revision',{ascending:false});if(error)throw error;setBackups(data||[])}catch{setError('Não foi possível consultar as cópias de revisão.')}}
  const exportRevision=async revision=>{if(membership.role!=='admin'||suspended)return;try{const {data,error}=await authClient.from('crm_revision_backups').select('payload').eq('workspace_id',wid).eq('revision',revision).maybeSingle();if(error||!data)throw Error();downloadBackup(data.payload,'crm-backup-revisao-'+revision+'.json')}catch{setError('Não foi possível exportar esta revisão.')}}
  if(status==='empty'&&loaded?.status==='empty')return <MigrationPanel membership={membership} suspended={suspended} onReady={applyReady} onExit={onExit}/>
@@ -102,7 +120,7 @@ export default function CloudSyncPreview({membership,userId,suspended=false,onEx
  const attention=['conflict','uncertain','error'].includes(status)
  const label=busy?'Sincronizando...':status==='conflict'?'Conflito de revisão':status==='uncertain'?'Gravação não confirmada':status==='error'?'Gravação recusada':dirty?'Alterações não sincronizadas':remotePending?'Atualização disponível':checkFailed?'Nuvem indisponível':'Dados sincronizados'
  const tone=attention?'danger':busy||dirty||remotePending||checkFailed?'pending':'synced'
- const controls={label,tone,attention,locked:appLocked,readonly,admin:membership.role==='admin',suspended,busy,auto,setAuto,dirty,error,storageError,remotePending,checkFailed,canVerify:status==='uncertain'&&!busy&&!suspended,verifyUncertain,revision:loaded.revision,backupState:loaded.state,draft,savedDrafts,backups,save,refresh:()=>refresh(),listBackups,closeBackups:()=>setBackups(null),exportRevision,recover,
+ const controls={leadAdmin,label,tone,attention,locked:appLocked,readonly,admin:membership.role==='admin',suspended,busy,auto,setAuto,dirty,error,storageError,remotePending,checkFailed,canVerify:status==='uncertain'&&!busy&&!suspended,verifyUncertain,revision:loaded.revision,backupState:loaded.state,draft,savedDrafts,backups,save,refresh:()=>refresh(),listBackups,closeBackups:()=>setBackups(null),exportRevision,recover,
  canSave:!busy&&!readonly&&!suspended&&dirty&&status==='ready',
  canRecover:row=>!dirty&&!busy&&!readonly&&!suspended&&row.expectedRevision===base.current?.revision&&status==='ready',
  exportBackup:()=>downloadBackup(loaded.state,'crm-backup-nuvem.json'),
