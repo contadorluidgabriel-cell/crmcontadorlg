@@ -3,6 +3,7 @@ import { ExternalLink, Plus, X } from 'lucide-react'
 import Modal from './Modal.jsx'
 import SaleConfirmation from './SaleConfirmation.jsx'
 import ContactModal from './ContactModal.jsx'
+import {useCloudControls} from '../auth/CloudControls.jsx'
 import OpportunitySummary from './opportunity/OpportunitySummary.jsx'
 import OpportunityDiagnosis from './opportunity/OpportunityDiagnosis.jsx'
 import ProposalWorkspace from './opportunity/ProposalWorkspace.jsx'
@@ -14,6 +15,7 @@ import { addDays, dateBR, money, normDoc, normPhone, todayStr } from '../lib/uti
 
 export default function OpportunityDrawer({id,initialTab='summary',onClose,openActivity}){
   const {state,updateContactCompany,setStage,saveDiagnosis,saveProposal,markWon,markLost,defer,notify}=useCrm()
+  const cloud=useCloudControls()
   const opp=state.opportunities.find(o=>o.id===id)
   const contact=opp&&getContact(state,opp),company=opp&&getCompany(state,opp)
   const [navigation,setNavigation]=useState({tab:initialTab,pending:null,discard:0})
@@ -37,7 +39,15 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
     else if(stage==='Ganho')setAction('won')
     else{if(setStage(opp.id,stage))notify('Etapa atualizada.')}
   }
-  const openWhatsApp=()=>{
+  const ebook=opp.importMeta?.campaign==='do-zero-ao-cnpj'||opp.id.startsWith('op_lead_')
+  const revoked=ebook&&opp.importMeta?.contactAllowed!==true
+  const openWhatsApp=async()=>{
+    if(revoked){notify('Autorização comercial indisponível ou revogada.','warning');return}
+    if(ebook){
+      if(!cloud?.leadAdmin||!cloud.admin){notify('Não foi possível verificar a autorização atual.','warning');return}
+      try{const verdict=await cloud.leadAdmin('check',{id:opp.importMeta?.captureId});if(verdict?.allowed!==true){notify('Contato não autorizado nesta campanha.','warning');return}}
+      catch{notify('Não foi possível verificar a autorização.','warning');return}
+    }
     const phone=normPhone(contact?.phone)
     if(![10,11].includes(phone.length)){notify('Cadastre um WhatsApp válido.','warning');return}
     const key=opp.stage==='Novo lead'?'first':opp.stage==='Proposta'?'proposal':opp.stage==='Adiado'||opp.stage==='Perdido'?'reactivation':'follow'
@@ -62,7 +72,8 @@ export default function OpportunityDrawer({id,initialTab='summary',onClose,openA
         </div>
         <div className={`next-action prominent ${!next?'missing-action':''}`}><span>Próxima ação</span><b>{next?`${next.type} · ${dateBR(next.date)}${next.time?` às ${next.time}`:''}`:'Nenhuma atividade agendada'}</b>{next?.note&&<small>{next.note}</small>}{activeOpportunity(opp)&&!next&&<button className="link-btn compact" onClick={()=>openActivity(opp.id)}>Agendar próximo passo</button>}</div>
         {missingNextContact(state,opp)&&next&&<div className="notice warning"><b>Sem próximo contato agendado</b><div className="actions spaced"><button className="btn small" onClick={()=>openActivity(opp.id)}>Agendar retorno</button></div></div>}
-        <div className="drawer-actions"><button className="btn primary" onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
+        {revoked&&<div role="alert" className="notice warning">Autorização comercial indisponível ou revogada — não contatar por esta campanha.</div>}
+        <div className="drawer-actions"><button className="btn primary" disabled={revoked} onClick={openWhatsApp}><ExternalLink/>WhatsApp</button><button className="btn" onClick={()=>setAction('contact')}>Registrar contato</button><button className="btn" disabled={!activeOpportunity(opp)} onClick={()=>openActivity(opp.id)}><Plus/>Atividade</button></div>
         <div className="tabs">{tabs.map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>switchTab(key)}>{label}</button>)}</div>
         {tab==='summary'&&<OpportunitySummary opp={opp} contact={contact} company={company} score={score} changeStage={changeStage} onEdit={()=>setEditOpen(true)}/>} 
         {tab==='diagnosis'&&<OpportunityDiagnosis key={opp.id+'-diagnosis-'+discard} opp={opp} onDirtyChange={setEditorDirty} onSave={data=>{if(saveDiagnosis(opp.id,data))notify('Diagnóstico salvo.')}}/>}
@@ -90,7 +101,7 @@ function EditModal({open,onClose,opp,contact,company,onSave}){
   useEffect(()=>{if(open)setForm({name:contact?.name||'',phone:contact?.phone||'',email:contact?.email||'',company:company?.name||'',doc:company?.doc||'',city:contact?.city||company?.city||'',type:company?.type||'Outro',source:opp.source||contact?.source||'Outro',temp:opp.temp,note:opp.note||''})},[open,opp.id])
   const patch=(key,value)=>setForm(x=>({...x,[key]:value}))
   return <Modal open={open} onClose={onClose} title="Editar cadastro" subtitle="Contato e empresa permanecem separados da oportunidade." size="lg" footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={()=>onSave(form)}>Salvar</button></>}>
-    <div className="form-grid two"><label className="field"><span>Nome</span><input value={form.name||''} onChange={e=>patch('name',e.target.value)}/></label><label className="field"><span>WhatsApp</span><input value={form.phone||''} onChange={e=>patch('phone',e.target.value)}/></label><label className="field"><span>E-mail</span><input value={form.email||''} onChange={e=>patch('email',e.target.value)}/></label><label className="field"><span>Empresa</span><input value={form.company||''} onChange={e=>patch('company',e.target.value)}/></label><label className="field"><span>CPF/CNPJ</span><input autoCapitalize="characters" placeholder="Numérico ou alfanumérico" value={form.doc||''} onChange={e=>patch('doc',e.target.value)}/></label><label className="field"><span>Cidade/UF</span><input value={form.city||''} onChange={e=>patch('city',e.target.value)}/></label><label className="field"><span>Tipo</span><select value={form.type||'Outro'} onChange={e=>patch('type',e.target.value)}><option>Não informado</option><option>MEI</option><option>ME</option><option>PF</option><option>Outro</option></select></label><label className="field"><span>Origem</span><select value={form.source||'Outro'} onChange={e=>patch('source',e.target.value)}>{['Não informado','Instagram','Indicação','WhatsApp','Anúncio','Google','Cliente antigo','Prospecção','Outro'].map(x=><option key={x}>{x}</option>)}</select></label><label className="field"><span>Temperatura</span><select value={form.temp||'unclassified'} onChange={e=>patch('temp',e.target.value)}><option value="unclassified">Não classificado</option><option value="hot">Quente</option><option value="warm">Morno</option><option value="cold">Frio</option></select></label></div>
+    <div className="form-grid two"><label className="field"><span>Nome</span><input value={form.name||''} onChange={e=>patch('name',e.target.value)}/></label><label className="field"><span>WhatsApp</span><input value={form.phone||''} onChange={e=>patch('phone',e.target.value)}/></label><label className="field"><span>E-mail</span><input value={form.email||''} onChange={e=>patch('email',e.target.value)}/></label><label className="field"><span>Empresa</span><input value={form.company||''} onChange={e=>patch('company',e.target.value)}/></label><label className="field"><span>CPF/CNPJ</span><input autoCapitalize="characters" placeholder="Numérico ou alfanumérico" value={form.doc||''} onChange={e=>patch('doc',e.target.value)}/></label><label className="field"><span>Cidade/UF</span><input value={form.city||''} onChange={e=>patch('city',e.target.value)}/></label><label className="field"><span>Tipo</span><select value={form.type||'Outro'} onChange={e=>patch('type',e.target.value)}><option>Não informado</option><option>MEI</option><option>ME</option><option>PF</option><option>Outro</option></select></label><label className="field"><span>Origem</span><select value={form.source||'Outro'} onChange={e=>patch('source',e.target.value)}>{['Não informado','Instagram','Indicação','WhatsApp','Anúncio','Google','Cliente antigo','Prospecção','E-book — Do Zero ao CNPJ','Outro'].map(x=><option key={x}>{x}</option>)}</select></label><label className="field"><span>Temperatura</span><select value={form.temp||'unclassified'} onChange={e=>patch('temp',e.target.value)}><option value="unclassified">Não classificado</option><option value="hot">Quente</option><option value="warm">Morno</option><option value="cold">Frio</option></select></label></div>
     <label className="field"><span>Observações</span><textarea value={form.note||''} onChange={e=>patch('note',e.target.value)}/></label>
   </Modal>
 }
