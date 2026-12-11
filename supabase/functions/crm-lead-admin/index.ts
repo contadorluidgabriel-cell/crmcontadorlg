@@ -27,7 +27,7 @@ Deno.serve(async req=>{
  if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return reply(415,{code:'CONTENT_TYPE'})
  let input
  try{input=await readBody(req)}catch{return reply(400,{code:'INVALID_BODY'})}
- if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.workspaceId!=='string'||!uuid.test(input.workspaceId)||!['metrics','list','import','revoke'].includes(input.action)||Object.keys(input).some(k=>!['workspaceId','action','id','expectedRevision','offset'].includes(k)))return reply(422,{code:'INVALID_INPUT'})
+ if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.workspaceId!=='string'||!uuid.test(input.workspaceId)||!['metrics','list','import','revoke','check'].includes(input.action)||Object.keys(input).some(k=>!['workspaceId','action','id','expectedRevision','offset'].includes(k)))return reply(422,{code:'INVALID_INPUT'})
  const {data:member,error:memberError}=await client.from('crm_members').select('workspace_id').eq('workspace_id',input.workspaceId).eq('user_id',auth.user.id).eq('active',true).eq('role','admin').maybeSingle()
  if(memberError)return reply(503,{code:'UNAVAILABLE'})
  if(!member)return reply(403,{code:'FORBIDDEN'})
@@ -38,6 +38,12 @@ Deno.serve(async req=>{
   const {data,error}=await client.from('crm_lead_intake').select('id,name,phone,interest,status,consent_at,revoked_at,imported_at,opportunity_id').eq('workspace_id',workspace).eq('campaign','do-zero-ao-cnpj').order('consent_at',{ascending:false}).order('id').range(offset,offset+49)
   if(error)return reply(503,{code:'UNAVAILABLE'})
   return reply(200,{rows:data})
+ }
+ if(input.action==='check'){
+  if(typeof input.id!=='string'||!uuid.test(input.id))return reply(422,{code:'INVALID_ID'})
+  const {data,error}=await client.from('crm_lead_intake').select('status,revoked_at').eq('workspace_id',workspace).eq('campaign','do-zero-ao-cnpj').eq('id',input.id).maybeSingle()
+  if(error)return reply(503,{code:'UNAVAILABLE'})
+  return reply(200,{allowed:data?.status==='imported'&&data.revoked_at===null})
  }
  const args:Record<string,unknown>={p_workspace:workspace,p_actor:actor}
  let fn='crm_lead_metrics'
