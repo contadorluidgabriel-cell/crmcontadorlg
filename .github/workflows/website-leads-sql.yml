@@ -1,0 +1,36 @@
+name: PostgreSQL isolado — segurança de captação
+on:
+  push:
+    branches: [integracao-site-v350]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+          POSTGRES_DB: crm_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run real PostgreSQL RLS and constraint checks
+        env:
+          PGPASSWORD: local_fixture_only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d crm_fixture -v ON_ERROR_STOP=1 -f homologacao/site-leads/rls-fixtures.sql
+          psql -h 127.0.0.1 -U postgres -d crm_fixture -v ON_ERROR_STOP=1 -f supabase/migrations/20261209230916_crm_v271_foundation.sql
+          psql -h 127.0.0.1 -U postgres -d crm_fixture -v ON_ERROR_STOP=1 -f homologacao/site-leads/schema.sql
+          psql -h 127.0.0.1 -U postgres -d crm_fixture -v ON_ERROR_STOP=1 -f homologacao/site-leads/rls-test.sql
