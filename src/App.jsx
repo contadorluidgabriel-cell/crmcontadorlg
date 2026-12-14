@@ -8,6 +8,7 @@ import OpportunityDrawer from './components/OpportunityDrawer.jsx'
 import Central from './pages/Central.jsx'
 import Pipeline from './pages/Pipeline.jsx'
 import Leads from './pages/Leads.jsx'
+import WebsiteInbox from './pages/WebsiteInbox.jsx'
 import Activities from './pages/Activities.jsx'
 import Reactivation from './pages/Reactivation.jsx'
 import Proposals from './pages/Proposals.jsx'
@@ -29,6 +30,7 @@ function CrmApp({externalView,onViewChange}){
     central:<Central openOpportunity={openOpportunity} openActivity={openActivity}/>,
     pipeline:<Pipeline openOpportunity={openOpportunity}/>,
     leads:<Leads openOpportunity={openOpportunity} newForContact={newForContact}/>,
+    caixa:<WebsiteInbox/>,
     atividades:<Activities openOpportunity={openOpportunity} openActivity={openActivity}/>,
     reativacao:<Reactivation openOpportunity={openOpportunity}/>,
     propostas:<Proposals openOpportunity={openOpportunity}/>,

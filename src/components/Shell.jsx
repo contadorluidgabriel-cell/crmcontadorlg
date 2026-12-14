@@ -6,10 +6,10 @@ import { getCompany, getContact, serviceNames } from '../lib/domain.js'
 import {CloudDataPanel,CloudStatus,CloudWarnings,useCloudControls} from '../auth/CloudControls.jsx'
 
 const nav=[
-  ['central','Meu Dia Comercial',LayoutDashboard],['pipeline','Pipeline',Target],['leads','Leads',Users],['atividades','Atividades',Activity],['reativacao','Reativação',RefreshCcw],['propostas','Propostas',FileText],['relatorios','Relatórios',BarChart3],['configuracoes','Configurações',Settings],
+  ['central','Meu Dia Comercial',LayoutDashboard],['pipeline','Pipeline',Target],['leads','Leads',Users],['atividades','Atividades',Activity],['reativacao','Reativação',RefreshCcw],['propostas','Propostas',FileText],['relatorios','Relatórios',BarChart3],['configuracoes','Configurações',Settings],['caixa','Caixa de entrada',Users],
 ]
 const titles={
-  central:['Meu Dia Comercial','O que precisa de atenção hoje e o que você já realizou'],pipeline:['Pipeline de Vendas','Oportunidades organizadas por etapa'],leads:['Leads','Contatos e oportunidades comerciais'],atividades:['Atividades e Follow-ups','O que precisa ser feito e quando'],reativacao:['Reativação','Oportunidades antigas com potencial de retorno'],propostas:['Propostas','Versões, validade, implantação e mensalidade'],relatorios:['Relatórios Comerciais','Funil, coorte, receita, MRR e origem'],configuracoes:['Configurações','Metas, serviços, mensagens e dados'],
+  central:['Meu Dia Comercial','O que precisa de atenção hoje e o que você já realizou'],pipeline:['Pipeline de Vendas','Oportunidades organizadas por etapa'],leads:['Leads','Contatos e oportunidades comerciais'],atividades:['Atividades e Follow-ups','O que precisa ser feito e quando'],reativacao:['Reativação','Oportunidades antigas com potencial de retorno'],propostas:['Propostas','Versões, validade, implantação e mensalidade'],relatorios:['Relatórios Comerciais','Funil, coorte, receita, MRR e origem'],configuracoes:['Configurações','Metas, serviços, mensagens e dados'],caixa:['Caixa de entrada','Solicitações do site e e-book — homologação'],
 }
 
 export default function Shell({view,setView,onNew,openOpportunity,children}){
